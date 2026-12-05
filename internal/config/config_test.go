@@ -52,8 +52,8 @@ func TestScalarInLocalReplacesCommon(t *testing.T) {
 }
 
 func TestListsAreJoinedWithoutDuplicates(t *testing.T) {
-	c := load(t, "hiwthi: 1\nflatpaks: [a, b]\n", "flatpaks: [b, c]\n")
-	if want := []string{"a", "b", "c"}; !slices.Equal(c.Flatpaks, want) {
+	c := load(t, "hiwthi: 1\nflatpaks: [org.x.A, org.x.B]\n", "flatpaks: [org.x.B, org.x.C]\n")
+	if want := []string{"org.x.A", "org.x.B", "org.x.C"}; !slices.Equal(c.Flatpaks, want) {
 		t.Errorf("flatpaks = %v, want %v", c.Flatpaks, want)
 	}
 }
@@ -109,9 +109,9 @@ gnome:
 }
 
 func TestEmptyKeyInLocalLeavesCommonAlone(t *testing.T) {
-	c := load(t, "hiwthi: 1\nflatpaks: [a]\n", "flatpaks:\n")
-	if !slices.Equal(c.Flatpaks, []string{"a"}) {
-		t.Errorf("flatpaks = %v, want [a]", c.Flatpaks)
+	c := load(t, "hiwthi: 1\nflatpaks: [org.x.A]\n", "flatpaks:\n")
+	if !slices.Equal(c.Flatpaks, []string{"org.x.A"}) {
+		t.Errorf("flatpaks = %v, want [org.x.A]", c.Flatpaks)
 	}
 }
 
@@ -130,7 +130,7 @@ func TestPythonVersionsKeepTheirText(t *testing.T) {
 // Where Config fixes the type, each file's own check catches a mismatch,
 // with its line.
 func TestWrongTypeInOneFile(t *testing.T) {
-	msg := loadError(t, "hiwthi: 1\nflatpaks: [a]\n", "flatpaks: a\n")
+	msg := loadError(t, "hiwthi: 1\nflatpaks: [org.x.A]\n", "flatpaks: a\n")
 	if !strings.Contains(msg, LocalFile) || !strings.Contains(msg, "line 1") {
 		t.Errorf("error = %q", msg)
 	}
@@ -214,4 +214,19 @@ func TestEmptySectionsArePresent(t *testing.T) {
 	if c.Python != nil || c.Tools != nil {
 		t.Errorf("python %v, tools %v: want both absent", c.Python, c.Tools)
 	}
+}
+
+func TestArgumentsAreChecked(t *testing.T) {
+	for _, tc := range []struct{ yaml, want string }{
+		{"python:\n  tools: [--index-url=x]\n", "python.tools"},
+		{"python:\n  versions: [\"-h\"]\n", "python.versions"},
+		{"flatpaks: [--system]\n", "flatpaks"},
+		{"flatpaks: [freac]\n", "flatpaks"},
+		{"flatpaks: [org.freac.freac//stable]\n", "flatpaks"},
+	} {
+		if got := loadError(t, "hiwthi: 1\n"+tc.yaml, ""); !strings.Contains(got, tc.want) {
+			t.Errorf("%q: error %q", tc.yaml, got)
+		}
+	}
+	load(t, "hiwthi: 1\nflatpaks: [org.freac.freac, com.github.wwmm.easyeffects, io.github.quodlibet.QuodLibet]\npython:\n  tools: [\"ruff>=0.9\"]\n", "")
 }

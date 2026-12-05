@@ -9,7 +9,9 @@ import (
 	"io"
 	"os"
 	"path/filepath"
+	"regexp"
 	"slices"
+	"strings"
 
 	"go.yaml.in/yaml/v3"
 )
@@ -70,6 +72,9 @@ type Gnome struct {
 	// installed on the machine, which only the code applying them knows.
 	Settings map[string]map[string]yaml.Node `yaml:"settings,omitempty"`
 }
+
+// flatpakID matches an application ID: reverse DNS, at least three parts.
+var flatpakID = regexp.MustCompile(`^[A-Za-z_][A-Za-z0-9_-]*(\.[A-Za-z0-9_-]+){2,}$`)
 
 // Supported values of Shell.Shells and Shell.EditingMode.
 var (
@@ -146,6 +151,24 @@ func (c *Config) validate() error {
 	default:
 		return fmt.Errorf("format version %d, this Hiwthi reads version %d: update Hiwthi",
 			c.Version, FormatVersion)
+	}
+	// Passed to uv and flatpak as arguments: none may pass for an option.
+	if c.Python != nil {
+		for _, l := range []struct {
+			key  string
+			list []string
+		}{{"python.versions", c.Python.Versions}, {"python.tools", c.Python.Tools}} {
+			for _, v := range l.list {
+				if v == "" || strings.HasPrefix(v, "-") {
+					return fmt.Errorf("%s: %q isn't a valid entry", l.key, v)
+				}
+			}
+		}
+	}
+	for _, id := range c.Flatpaks {
+		if !flatpakID.MatchString(id) {
+			return fmt.Errorf("flatpaks: %q isn't a Flatpak ID (such as org.freac.freac)", id)
+		}
 	}
 	for name := range c.Tools {
 		switch name {

@@ -166,3 +166,34 @@ python:
 		t.Errorf("second apply reported changes:\n%s", out)
 	}
 }
+
+// Off unless HIWTHI_TEST_FLATPAK=1: it needs flatpak, which containers and
+// CI runners lack, and downloads the app's runtime too where the system
+// doesn't have it (org.gnome.Platform, about 1 GB). Meant for a machine or
+// VM with GNOME's runtime installed system-wide.
+func TestIntegrationFlatpak(t *testing.T) {
+	if os.Getenv("HIWTHI_TEST_FLATPAK") != "1" {
+		t.Skip("HIWTHI_TEST_FLATPAK=1 not set")
+	}
+	if _, err := exec.LookPath("flatpak"); err != nil {
+		t.Skip("no flatpak")
+	}
+	const app = "org.gnome.Characters" // 1.5 MB, on org.gnome.Platform
+	it := newItest(t, "hiwthi: 1\nflatpaks: ["+app+"]\n")
+
+	it.apply()
+	list := exec.Command("flatpak", "list", "--user", "--columns=application")
+	list.Env = it.env()
+	out, err := list.Output()
+	if err != nil {
+		t.Fatalf("flatpak list --user: %v", err)
+	}
+	if !strings.Contains(string(out), app) {
+		t.Errorf("%s not in the user's installation:\n%s", app, out)
+	}
+
+	// A second apply finds it installed and runs nothing more.
+	if out := it.apply(); out != "" || it.stderr != "" {
+		t.Errorf("second apply: stdout %q, stderr %q", out, it.stderr)
+	}
+}

@@ -202,3 +202,9 @@ func extract(r io.Reader, member string, w io.Writer) error {
 		}
 	}
 }
+
+// Find returns the path of an executable in PATH outside BinDir, or "" if
+// there is none: for system tools Hiwthi never downloads, such as flatpak.
+func (f *Finder) Find(name string) string {
+	return f.lookPath(name, filepath.Join(f.Home, BinDir))
+}

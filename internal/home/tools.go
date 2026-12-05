@@ -20,10 +20,15 @@ const MiseConfig = ".config/mise/conf.d/hiwthi.toml"
 type Runner func(dir, exe string, args ...string) error
 
 // Installer applies the sections that install software for the user: tools
-// (through mise) and python (through uv).
+// (through mise), python (through uv) and flatpaks.
 type Installer struct {
+	// Ensure finds or downloads a tool Hiwthi works through.
 	Ensure func(fetch.Tool) (fetch.Result, error)
-	Run    Runner
+	// Find returns a system program's path, "" if there is none.
+	Find func(name string) string
+	Run  Runner
+	// Output runs a program and returns its standard output.
+	Output func(dir, exe string, args ...string) (string, error)
 }
 
 // ApplyTools writes MiseConfig from the tools section, then has mise install
