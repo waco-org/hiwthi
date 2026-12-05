@@ -64,3 +64,17 @@ jobs:
       - run: scripts/release-build.sh 0.0.0 dist
       - run: test "$(dist/hiwthi-0.0.0-linux-x86_64 --version)" = "hiwthi 0.0.0"
       - run: cd dist && sha256sum -c SHA256SUMS
+
+  # The real binary in an empty HOME, with real downloads (mise, the tools
+  # it installs). The runner is a fresh VM: no container needed.
+  integration:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-go@v7
+        with:
+          go-version: "1.26.x"
+      - run: go test -tags integration -run Integration -v .
+        env:
+          # mise asks GitHub's API for "latest": avoid the anonymous limit.
+          GITHUB_TOKEN: ${{ github.token }}

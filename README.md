@@ -11,7 +11,10 @@ but doesn't need it.
 - Your description starts from [hiwthi-template](https://github.com/waco-org/hiwthi-template):
   `common.yml` for every home, `local.yml` for what a branch adds, `files/` for dotfiles.
 - One executable, no root needed. It calls the tools that do the job (mise, uv, flatpak,
-  gsettings) and downloads into your home what the system doesn't have.
+  gsettings) and downloads into your home what the system doesn't have: mise and uv at
+  the versions this Hiwthi pins, checksums verified, in `~/.local/share/hiwthi/bin`. A
+  system-wide copy, such as the one [Waco](https://github.com/waco-org/waco) installs,
+  is always preferred.
 - Commands (planned): `hiwthi init <repo>`, `apply`, `update`, `diff`, `check`,
   `capture`.
 

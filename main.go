@@ -7,12 +7,14 @@ import (
 	"fmt"
 	"io"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"time"
 
 	"go.yaml.in/yaml/v3"
 
 	"github.com/waco-org/hiwthi/internal/config"
+	"github.com/waco-org/hiwthi/internal/fetch"
 	"github.com/waco-org/hiwthi/internal/home"
 	"github.com/waco-org/hiwthi/internal/repo"
 )
@@ -24,7 +26,8 @@ Commands:
                       clone your Hiwthi repo (the branch for this kind of
                       machine), then apply it
   update [-repo DIR]  pull your repo (fast-forward only), then apply it
-  apply [-repo DIR]   make the home match the description (so far: files/, shell, identity)
+  apply [-repo DIR]   make the home match the description (so far: files/,
+                      shell, identity, tools)
   config [-repo DIR]  show the merged description (common.yml + local.yml)
   version             show Hiwthi's version
 
@@ -161,12 +164,16 @@ func apply(repo string, stdout, stderr io.Writer) int {
 	applyFiles := func(h string, c *config.Config) ([]home.Change, error) {
 		return home.ApplyFiles(h, repo, backup, c)
 	}
+	finder := &fetch.Finder{Home: h, Path: os.Getenv("PATH")}
+	tools := home.Tools{Ensure: finder.Ensure, Run: runner(stderr)}
 	// Each part goes on when another fails: they touch different files.
+	// Tools last: they take the longest and need the network.
 	status := 0
 	for _, part := range []func(string, *config.Config) ([]home.Change, error){
 		applyFiles,
 		home.ApplyShell,
 		home.ApplyIdentity,
+		tools.Apply,
 	} {
 		changes, err := part(h, c)
 		for _, ch := range changes {
@@ -178,6 +185,18 @@ func apply(repo string, stdout, stderr io.Writer) int {
 		}
 	}
 	return status
+}
+
+// runner returns a home.Runner whose programs write to out and never wait
+// for an answer.
+func runner(out io.Writer) home.Runner {
+	return func(dir, exe string, args ...string) error {
+		cmd := exec.Command(exe, args...)
+		cmd.Dir = dir
+		cmd.Stdout, cmd.Stderr = out, out
+		cmd.Env = append(os.Environ(), "MISE_YES=1")
+		return cmd.Run()
+	}
 }
 
 func runInit(args []string, stdout, stderr io.Writer) int {
