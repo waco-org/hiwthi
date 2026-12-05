@@ -27,7 +27,7 @@ Commands:
                       machine), then apply it
   update [-repo DIR]  pull your repo (fast-forward only), then apply it
   apply [-repo DIR]   make the home match the description (so far: files/,
-                      shell, identity, tools, python)
+                      shell, identity, tools, python, flatpaks)
   config [-repo DIR]  show the merged description (common.yml + local.yml)
   version             show Hiwthi's version
 
@@ -168,7 +168,12 @@ func apply(repo string, stdout, stderr io.Writer) int {
 	// gives new shells.
 	path := home.ShellPath(h, c.Shell, os.Getenv("PATH"))
 	finder := &fetch.Finder{Home: h, Path: path}
-	installer := home.Installer{Ensure: finder.Ensure, Run: runner(stderr, path)}
+	installer := home.Installer{
+		Ensure: finder.Ensure,
+		Find:   finder.Find,
+		Run:    runner(stderr, path),
+		Output: outputRunner(stderr, path),
+	}
 	// Each part goes on when another fails: they touch different files.
 	// Installations last: they take the longest and need the network.
 	status := 0
@@ -178,6 +183,7 @@ func apply(repo string, stdout, stderr io.Writer) int {
 		home.ApplyIdentity,
 		installer.ApplyTools,
 		installer.ApplyPython,
+		installer.ApplyFlatpaks,
 	} {
 		changes, err := part(h, c)
 		for _, ch := range changes {
@@ -200,6 +206,19 @@ func runner(out io.Writer, path string) home.Runner {
 		cmd.Stdout, cmd.Stderr = out, out
 		cmd.Env = append(os.Environ(), "PATH="+path, "MISE_YES=1")
 		return cmd.Run()
+	}
+}
+
+// outputRunner is runner for programs whose output Hiwthi reads: only their
+// standard error goes to errOut.
+func outputRunner(errOut io.Writer, path string) func(dir, exe string, args ...string) (string, error) {
+	return func(dir, exe string, args ...string) (string, error) {
+		cmd := exec.Command(exe, args...)
+		cmd.Dir = dir
+		cmd.Stderr = errOut
+		cmd.Env = append(os.Environ(), "PATH="+path)
+		out, err := cmd.Output()
+		return string(out), err
 	}
 }
 

@@ -20,6 +20,13 @@ type fakeTools struct {
 	result  fetch.Result
 	ensErr  error
 	runErr  error
+	// System programs Find knows, by name, and Output's answers, by first
+	// argument.
+	system  map[string]string
+	outputs map[string]string
+	outErr  error
+	// runFails names the last argument of the runs that fail.
+	runFails []string
 }
 
 func (f *fakeTools) tools() Installer {
@@ -28,9 +35,17 @@ func (f *fakeTools) tools() Installer {
 			f.ensured = append(f.ensured, t.Name)
 			return f.result, f.ensErr
 		},
+		Find: func(name string) string { return f.system[name] },
 		Run: func(dir, exe string, args ...string) error {
 			f.ran = append(f.ran, append([]string{dir, exe}, args...))
+			if len(args) > 0 && slices.Contains(f.runFails, args[len(args)-1]) {
+				return errors.New("exit status 1")
+			}
 			return f.runErr
+		},
+		Output: func(dir, exe string, args ...string) (string, error) {
+			f.ran = append(f.ran, append([]string{dir, exe}, args...))
+			return f.outputs[args[0]], f.outErr
 		},
 	}
 }
