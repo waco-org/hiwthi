@@ -23,3 +23,27 @@ var Mise = Tool{
 		},
 	},
 }
+
+// Uv is uv's archive for glibc Linux and for macOS, from which Hiwthi takes
+// the uv executable (not uvx: uv tool run does the same).
+var Uv = Tool{
+	Name:    "uv",
+	Version: "0.13.13",
+	Assets: map[string]Asset{
+		"linux/amd64": {
+			URL:    "https://github.com/astral-sh/uv/releases/download/0.13.13/uv-x86_64-unknown-linux-gnu.tar.gz",
+			SHA256: "f5721ccf97321af0b405ca7d615a830a332848e3dfb293bcd93e95c829ab37a9",
+			Member: "uv-x86_64-unknown-linux-gnu/uv",
+		},
+		"linux/arm64": {
+			URL:    "https://github.com/astral-sh/uv/releases/download/0.13.13/uv-aarch64-unknown-linux-gnu.tar.gz",
+			SHA256: "0fde2c32458c8679c6abfd391a99a3c313527d777859ac2331aa9882bff0aa9e",
+			Member: "uv-aarch64-unknown-linux-gnu/uv",
+		},
+		"darwin/arm64": {
+			URL:    "https://github.com/astral-sh/uv/releases/download/0.13.13/uv-aarch64-apple-darwin.tar.gz",
+			SHA256: "9e859ab62a9ad9a37ad8f33bb6982fd1529f1d6cd166355b77eb30fec703a5e5",
+			Member: "uv-aarch64-apple-darwin/uv",
+		},
+	},
+}

@@ -19,17 +19,18 @@ const MiseConfig = ".config/mise/conf.d/hiwthi.toml"
 // Runner runs a program in dir, its output going to the user.
 type Runner func(dir, exe string, args ...string) error
 
-// Tools applies the tools section through mise.
-type Tools struct {
+// Installer applies the sections that install software for the user: tools
+// (through mise) and python (through uv).
+type Installer struct {
 	Ensure func(fetch.Tool) (fetch.Result, error)
 	Run    Runner
 }
 
-// Apply writes MiseConfig from the tools section, then has mise install
+// ApplyTools writes MiseConfig from the tools section, then has mise install
 // what is missing. mise comes from PATH, or is downloaded. Without a tools
 // section it does nothing; with an empty one it only makes sure mise is
 // there.
-func (t Tools) Apply(homeDir string, c *config.Config) ([]Change, error) {
+func (t Installer) ApplyTools(homeDir string, c *config.Config) ([]Change, error) {
 	if c.Tools == nil {
 		return nil, nil
 	}
@@ -97,4 +98,43 @@ func tomlString(s string) string {
 	}
 	b.WriteByte('"')
 	return b.String()
+}
+
+// ShellPath returns the PATH a new login shell will have once env.sh is in
+// place: current with the description's path entries before it, its
+// path_append entries and Hiwthi's bin directory after it. mise and uv run
+// with it, so they find what the description puts in PATH and warn about a
+// directory missing from it only when it really is. Unlike env.sh it keeps
+// directories that don't exist yet: uv creates ~/.local/bin as it installs.
+// Without a shell section, current is returned unchanged.
+func ShellPath(homeDir string, s *config.Shell, current string) string {
+	if s == nil {
+		return current
+	}
+	expand := func(p string) string {
+		if p == "~" {
+			return homeDir
+		}
+		if strings.HasPrefix(p, "~/") {
+			return filepath.Join(homeDir, p[2:])
+		}
+		return p
+	}
+	var dirs []string
+	add := func(d string) {
+		if d != "" && !slices.Contains(dirs, d) {
+			dirs = append(dirs, d)
+		}
+	}
+	for _, p := range s.Path {
+		add(expand(p))
+	}
+	for _, d := range filepath.SplitList(current) {
+		add(d)
+	}
+	for _, p := range s.PathAppend {
+		add(expand(p))
+	}
+	add(filepath.Join(homeDir, fetch.BinDir))
+	return strings.Join(dirs, string(filepath.ListSeparator))
 }

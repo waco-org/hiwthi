@@ -27,6 +27,8 @@ type itest struct {
 	home string
 	repo string
 	path string // PATH for hiwthi and the shells
+	// stderr of the last apply: the tools' own output.
+	stderr string
 }
 
 func newItest(t *testing.T, common string) *itest {
@@ -77,6 +79,7 @@ func (it *itest) apply() string {
 		it.t.Fatalf("hiwthi apply: %v\nstdout:\n%s\nstderr:\n%s", err, stdout.String(), stderr.String())
 	}
 	it.t.Logf("hiwthi apply:\n%s%s", stdout.String(), stderr.String())
+	it.stderr = stderr.String()
 	return stdout.String()
 }
 
@@ -117,6 +120,45 @@ tools:
 	// A new shell finds mise and, activated, the tool it installed.
 	if got := it.bash("jq --version"); !strings.HasPrefix(got, "jq-") {
 		t.Errorf("jq --version in a new shell: %q", got)
+	}
+
+	// A second apply changes nothing.
+	if out := it.apply(); out != "" {
+		t.Errorf("second apply reported changes:\n%s", out)
+	}
+}
+
+func TestIntegrationPython(t *testing.T) {
+	it := newItest(t, `hiwthi: 1
+shell:
+  shells: [bash]
+  path: [~/.local/bin]
+python:
+  versions: ["3.13"]
+  tools: [ruff]
+`)
+	if _, err := exec.LookPath("uv"); err == nil {
+		t.Log("a uv is in this PATH: the download isn't exercised")
+	}
+
+	out := it.apply()
+	if _, err := os.Stat(filepath.Join(it.home, fetch.BinDir, "uv")); err == nil {
+		if !strings.Contains(out, "installed uv "+fetch.Uv.Version) {
+			t.Errorf("uv downloaded but not reported:\n%s", out)
+		}
+	}
+
+	// uv runs with the PATH new shells get, ~/.local/bin included.
+	if strings.Contains(it.stderr, "not on your PATH") {
+		t.Error("uv warned about PATH")
+	}
+
+	// uv puts python3.13 and the tools in ~/.local/bin.
+	if got := it.bash("python3.13 --version"); !strings.HasPrefix(got, "Python 3.13.") {
+		t.Errorf("python3.13 --version in a new shell: %q", got)
+	}
+	if got := it.bash("ruff --version"); !strings.HasPrefix(got, "ruff ") {
+		t.Errorf("ruff --version in a new shell: %q", got)
 	}
 
 	// A second apply changes nothing.
