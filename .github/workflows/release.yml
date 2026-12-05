@@ -1,0 +1,54 @@
+# Publish a release when a tag vX.Y.Z is pushed: one static executable per
+# architecture, hiwthi-X.Y.Z-linux-x86_64 and -linux-aarch64, and a
+# SHA256SUMS file, as Waco expects them (waco-org/waco, role hiwthi).
+
+on:
+  push:
+    tags: ["v*"]
+
+name: release
+
+permissions:
+  contents: read
+
+env:
+  GOTOOLCHAIN: local
+  CGO_ENABLED: "0"
+
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-go@v7
+        with:
+          go-version: "1.26.x"
+      - name: Check the tag
+        run: |
+          echo "$TAG" | grep -Eq '^v[0-9]+\.[0-9]+\.[0-9]+$' || {
+            echo "tag $TAG is not vX.Y.Z" >&2; exit 1; }
+        env:
+          TAG: ${{ github.ref_name }}
+      - name: Test
+        run: |
+          test -z "$(gofmt -l . | tee /dev/stderr)"
+          go vet ./...
+          go test ./...
+      - name: Build
+        run: scripts/release-build.sh "${TAG#v}" dist
+        env:
+          TAG: ${{ github.ref_name }}
+      - name: Check the version the executable reports
+        run: |
+          got=$(dist/hiwthi-${TAG#v}-linux-x86_64 --version)
+          test "$got" = "hiwthi ${TAG#v}" || {
+            echo "--version says '$got'" >&2; exit 1; }
+        env:
+          TAG: ${{ github.ref_name }}
+      - name: Publish
+        run: gh release create "$TAG" --verify-tag --title "$TAG" --generate-notes dist/*
+        env:
+          TAG: ${{ github.ref_name }}
+          GH_TOKEN: ${{ github.token }}
