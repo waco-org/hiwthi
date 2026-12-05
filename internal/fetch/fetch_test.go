@@ -213,7 +213,7 @@ func TestReports(t *testing.T) {
 
 // The pins must cover the release targets, with well-formed checksums.
 func TestPins(t *testing.T) {
-	for _, tl := range []Tool{Mise} {
+	for _, tl := range []Tool{Mise, Uv} {
 		for _, p := range []string{"linux/amd64", "linux/arm64"} {
 			a, ok := tl.Assets[p]
 			if !ok {

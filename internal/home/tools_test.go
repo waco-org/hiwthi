@@ -22,8 +22,8 @@ type fakeTools struct {
 	runErr  error
 }
 
-func (f *fakeTools) tools() Tools {
-	return Tools{
+func (f *fakeTools) tools() Installer {
+	return Installer{
 		Ensure: func(t fetch.Tool) (fetch.Result, error) {
 			f.ensured = append(f.ensured, t.Name)
 			return f.result, f.ensErr
@@ -38,7 +38,7 @@ func (f *fakeTools) tools() Tools {
 func TestToolsAbsentDoesNothing(t *testing.T) {
 	home := t.TempDir()
 	f := &fakeTools{}
-	changes, err := f.tools().Apply(home, &config.Config{})
+	changes, err := f.tools().ApplyTools(home, &config.Config{})
 	if err != nil || len(changes) != 0 || len(f.ensured) != 0 || len(f.ran) != 0 {
 		t.Errorf("changes %v, err %v, ensured %v, ran %v: want nothing", changes, err, f.ensured, f.ran)
 	}
@@ -53,7 +53,7 @@ func TestToolsWritesConfigAndInstalls(t *testing.T) {
 	c := &config.Config{Tools: map[string]string{
 		"gh": "latest", "rust": "stable", "aqua:astral-sh/ruff": "0.9", `odd"name`: `a\b`,
 	}}
-	changes, err := f.tools().Apply(home, c)
+	changes, err := f.tools().ApplyTools(home, c)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -78,7 +78,7 @@ func TestToolsWritesConfigAndInstalls(t *testing.T) {
 
 	// Again: the file is unchanged, mise install still runs (something may
 	// have gone missing).
-	changes, err = f.tools().Apply(home, c)
+	changes, err = f.tools().ApplyTools(home, c)
 	if err != nil || len(changes) != 0 || len(f.ran) != 2 {
 		t.Errorf("second run: changes %v, err %v, ran %v", changes, err, f.ran)
 	}
@@ -88,7 +88,7 @@ func TestToolsReportsDownloadedMise(t *testing.T) {
 	home := t.TempDir()
 	own := filepath.Join(home, fetch.BinDir, "mise")
 	f := &fakeTools{result: fetch.Result{Path: own, Installed: true}}
-	changes, err := f.tools().Apply(home, &config.Config{Tools: map[string]string{"gh": "latest"}})
+	changes, err := f.tools().ApplyTools(home, &config.Config{Tools: map[string]string{"gh": "latest"}})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -107,7 +107,7 @@ func TestToolsReportsDownloadedMise(t *testing.T) {
 // tools: {} makes sure mise is there, with nothing to install.
 func TestToolsEmptyOnlyEnsuresMise(t *testing.T) {
 	f := &fakeTools{result: fetch.Result{Path: "/usr/bin/mise"}}
-	if _, err := f.tools().Apply(t.TempDir(), &config.Config{Tools: map[string]string{}}); err != nil {
+	if _, err := f.tools().ApplyTools(t.TempDir(), &config.Config{Tools: map[string]string{}}); err != nil {
 		t.Fatal(err)
 	}
 	if len(f.ensured) != 1 || len(f.ran) != 0 {
@@ -119,14 +119,26 @@ func TestToolsErrors(t *testing.T) {
 	c := &config.Config{Tools: map[string]string{"gh": "latest"}}
 
 	f := &fakeTools{ensErr: errors.New("no network")}
-	_, err := f.tools().Apply(t.TempDir(), c)
+	_, err := f.tools().ApplyTools(t.TempDir(), c)
 	if err == nil || !strings.Contains(err.Error(), "no network") || len(f.ran) != 0 {
 		t.Errorf("ensure failing: err %v, ran %v", err, f.ran)
 	}
 
 	f = &fakeTools{result: fetch.Result{Path: "/usr/bin/mise"}, runErr: errors.New("exit status 1")}
-	_, err = f.tools().Apply(t.TempDir(), c)
+	_, err = f.tools().ApplyTools(t.TempDir(), c)
 	if err == nil || !strings.Contains(err.Error(), "mise install: exit status 1") {
 		t.Errorf("mise install failing: err %v", err)
+	}
+}
+
+func TestShellPath(t *testing.T) {
+	home := "/home/u"
+	if got := ShellPath(home, nil, "/usr/bin:/bin"); got != "/usr/bin:/bin" {
+		t.Errorf("without a shell section: %q", got)
+	}
+	s := &config.Shell{Path: []string{"~/.local/bin", "/usr/bin", "~/bin"}, PathAppend: []string{"/opt/x", "~"}}
+	want := "/home/u/.local/bin:/usr/bin:/home/u/bin:/bin:/opt/x:/home/u:/home/u/" + fetch.BinDir
+	if got := ShellPath(home, s, "/usr/bin:/bin"); got != want {
+		t.Errorf("ShellPath = %q\nwant %q", got, want)
 	}
 }
