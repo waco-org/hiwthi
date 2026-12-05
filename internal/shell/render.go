@@ -29,8 +29,10 @@ var (
 	aliasName = regexp.MustCompile(`^[A-Za-z0-9_.:+@%,-]+$`)
 )
 
-// Env returns the content of env.sh.
-func Env(s *config.Shell) (string, error) {
+// Env returns the content of env.sh. extraAppend lists directories that go
+// at the end of PATH after the description's, such as Hiwthi's own bin
+// directory, so that system copies of the tools there come first.
+func Env(s *config.Shell, extraAppend ...string) (string, error) {
 	var b strings.Builder
 	b.WriteString(header)
 	b.WriteString(`#
@@ -39,7 +41,7 @@ func Env(s *config.Shell) (string, error) {
 # path that doesn't exist. Sourcing it again changes nothing.
 `)
 
-	if len(s.Path) > 0 || len(s.PathAppend) > 0 {
+	if len(s.Path) > 0 || len(s.PathAppend) > 0 || len(extraAppend) > 0 {
 		b.WriteString(`
 _hiwthi_path() {
     case ":$PATH:" in
@@ -63,6 +65,13 @@ _hiwthi_path() {
 			expr, err := pathExpr(p)
 			if err != nil {
 				return "", fmt.Errorf("shell.path_append: %w", err)
+			}
+			fmt.Fprintf(&b, "_hiwthi_path append %s\n", expr)
+		}
+		for _, p := range extraAppend {
+			expr, err := pathExpr(p)
+			if err != nil {
+				return "", err
 			}
 			fmt.Fprintf(&b, "_hiwthi_path append %s\n", expr)
 		}

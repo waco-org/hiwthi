@@ -78,6 +78,32 @@ func TestEnvPath(t *testing.T) {
 	}
 }
 
+// Directories the caller adds (Hiwthi's own bin) come last, and only once
+// they exist; also without path entries in the description.
+func TestEnvExtraAppend(t *testing.T) {
+	home := t.TempDir()
+	mkdirs(t, home, "late")
+	for _, s := range []*config.Shell{{PathAppend: []string{"~/late"}}, {}} {
+		env, err := Env(s, "~/.local/share/hiwthi/bin")
+		if err != nil {
+			t.Fatal(err)
+		}
+		want := "/usr/bin:/bin"
+		if len(s.PathAppend) > 0 {
+			want += ":" + home + "/late"
+		}
+		if got := run(t, "bash", home, env, `echo "$PATH"`, false); got != want {
+			t.Errorf("before the directory exists: PATH = %q, want %q", got, want)
+		}
+		mkdirs(t, home, ".local/share/hiwthi/bin")
+		want += ":" + home + "/.local/share/hiwthi/bin"
+		if got := run(t, "bash", home, env, `echo "$PATH"`, false); got != want {
+			t.Errorf("PATH = %q, want %q", got, want)
+		}
+		os.RemoveAll(filepath.Join(home, ".local"))
+	}
+}
+
 func TestEnvEnvironment(t *testing.T) {
 	home := t.TempDir()
 	mkdirs(t, home, "jdk")

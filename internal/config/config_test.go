@@ -190,3 +190,28 @@ func TestImladrisDraft(t *testing.T) {
 		t.Errorf("python = %v, tools = %v", c.Python, c.Tools)
 	}
 }
+
+func TestMiseAndUvAreNotTools(t *testing.T) {
+	for _, name := range []string{"mise", "uv"} {
+		if got := loadError(t, "hiwthi: 1\ntools:\n  "+name+": latest\n", ""); !strings.Contains(got, "tools: "+name) {
+			t.Errorf("%s: error %q", name, got)
+		}
+	}
+}
+
+// An empty section is still there: python: {} asks for uv alone, tools: {}
+// for mise alone.
+func TestEmptySectionsArePresent(t *testing.T) {
+	c := load(t, "hiwthi: 1\npython: {}\ntools: {}\n", "")
+	if c.Python == nil || c.Tools == nil {
+		t.Errorf("python %v, tools %v: want both present", c.Python, c.Tools)
+	}
+	c = load(t, "hiwthi: 1\n", "tools: {}\n")
+	if c.Tools == nil {
+		t.Error("tools: {} in local.yml alone is lost")
+	}
+	c = load(t, "hiwthi: 1\n", "")
+	if c.Python != nil || c.Tools != nil {
+		t.Errorf("python %v, tools %v: want both absent", c.Python, c.Tools)
+	}
+}

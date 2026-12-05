@@ -147,6 +147,14 @@ func (c *Config) validate() error {
 		return fmt.Errorf("format version %d, this Hiwthi reads version %d: update Hiwthi",
 			c.Version, FormatVersion)
 	}
+	for name := range c.Tools {
+		switch name {
+		case "mise":
+			return fmt.Errorf("tools: mise is how Hiwthi installs tools, not one of them: drop it")
+		case "uv":
+			return fmt.Errorf("tools: uv comes with the python section (python: {} for uv alone), not through mise")
+		}
+	}
 	if c.Shell != nil {
 		for _, s := range c.Shell.Shells {
 			if !slices.Contains(supportedShells, s) {

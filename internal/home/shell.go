@@ -4,6 +4,7 @@ import (
 	"errors"
 
 	"github.com/waco-org/hiwthi/internal/config"
+	"github.com/waco-org/hiwthi/internal/fetch"
 	"github.com/waco-org/hiwthi/internal/shell"
 	"github.com/waco-org/hiwthi/internal/startup"
 )
@@ -25,7 +26,7 @@ func ApplyShell(homeDir string, c *config.Config) ([]Change, error) {
 	if c.Shell == nil {
 		return nil, nil
 	}
-	env, err := shell.Env(c.Shell)
+	env, err := shell.Env(c.Shell, "~/"+fetch.BinDir)
 	if err != nil {
 		return nil, err
 	}
