@@ -2,6 +2,7 @@ package home
 
 import (
 	"errors"
+	"fmt"
 	"io/fs"
 	"os"
 	"path/filepath"
@@ -26,6 +27,9 @@ type Plan struct {
 	Old     string // its content now ("" if Created)
 	New     string // its content after apply
 	Created bool
+	// Mode, when set, is a change of permissions alone ("0644 → 0600"):
+	// Old and New are then the same.
+	Mode string
 }
 
 // Plans returns the files a dry Writer would write, in the order they were
@@ -90,6 +94,12 @@ func (w *Writer) record(rel, path, old, content string, created bool) {
 	}
 	w.plans[path] = &Plan{Rel: rel, Old: old, New: content, Created: created}
 	w.order = append(w.order, path)
+}
+
+// recordMode plans a change of permissions alone.
+func (w *Writer) recordMode(rel, path, content string, from, to fs.FileMode) {
+	w.record(rel, path, content, content, false)
+	w.plans[canonical(path)].Mode = fmt.Sprintf("%04o → %04o", from, to)
 }
 
 // writeFile writes content to path (rel in the home) if it differs, and

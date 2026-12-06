@@ -42,13 +42,18 @@ It prints one line per change, such as `~/.bashrc: line added` or
 everything was already in place.
 Errors go to standard error and make the exit status 1.
 
+When downloading or installing with mise or uv takes more than two seconds, a line on the
+terminal says what is going on (`installing tools with mise…`).
+
 `-verbose` also prints notes: what was skipped and why, which mise and uv were used, and
 the full output of mise, uv and flatpak.
 
 ## `diff`
 
 Shows, as a unified diff, what `apply` would change in the files it writes, without
-writing anything. For tools, Python versions and Flatpaks, it compares the description
+writing anything: the files from `files/` (new ones in full), the lines in your startup
+files and Hiwthi's own files in `~/.config/hiwthi`. A secret only made private is shown as
+a change of permissions. For tools, Python versions and Flatpaks, it compares the description
 with what the last `apply` installed: entries added (`apply` installs them) and dropped
 (they stay installed; the command to remove them is given). Prints `no differences` when
 there are none.

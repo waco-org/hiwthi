@@ -10,14 +10,17 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"slices"
 	"strings"
 
 	"github.com/go-git/go-git/v5"
+	"github.com/go-git/go-git/v5/config"
 	"github.com/go-git/go-git/v5/plumbing"
 	"github.com/go-git/go-git/v5/plumbing/storer"
 	"github.com/go-git/go-git/v5/plumbing/transport"
 	"github.com/go-git/go-git/v5/plumbing/transport/client"
 	"github.com/go-git/go-git/v5/plumbing/transport/server"
+	"github.com/go-git/go-git/v5/storage/memory"
 )
 
 // go-git serves local paths and file:// URLs by running the system's git.
@@ -64,11 +67,11 @@ func Clone(o CloneOptions) error {
 	}
 	parent := filepath.Dir(o.Dir)
 	if err := os.MkdirAll(parent, 0o755); err != nil {
-		return err
+		return fmt.Errorf("cloning into %s: %w", o.Dir, err)
 	}
 	tmp, err := os.MkdirTemp(parent, "."+filepath.Base(o.Dir)+".init-*")
 	if err != nil {
-		return err
+		return fmt.Errorf("cloning into %s: %w", o.Dir, err)
 	}
 	defer os.RemoveAll(tmp) // empty after the rename
 
@@ -78,9 +81,15 @@ func Clone(o CloneOptions) error {
 		opts.SingleBranch = false
 	}
 	if _, err := git.PlainClone(tmp, false, opts); err != nil {
+		if e := explain(o, err); e != nil {
+			return e
+		}
 		return fmt.Errorf("cloning %s: %w%s", o.URL, err, hint(o.URL, err))
 	}
-	return os.Rename(tmp, o.Dir)
+	if err := os.Rename(tmp, o.Dir); err != nil {
+		return fmt.Errorf("cloning into %s: %w", o.Dir, err)
+	}
+	return nil
 }
 
 // checkTarget makes sure dir is free for the clone: missing or empty. A clone
@@ -103,6 +112,51 @@ func checkTarget(dir, url string) error {
 		}
 	}
 	return fmt.Errorf("%s already exists and isn't empty", dir)
+}
+
+// explain turns the errors for an empty repo or a missing branch into what
+// to do about them; nil for other errors.
+func explain(o CloneOptions, err error) error {
+	switch {
+	case errors.Is(err, transport.ErrEmptyRemoteRepository):
+		return fmt.Errorf("cloning %s: the repo is empty: push your copy of the template to it first", o.URL)
+	case !errors.Is(err, plumbing.ErrReferenceNotFound):
+		return nil
+	}
+	head, branches := remoteBranches(o.URL)
+	list := "it has no branches"
+	if len(branches) > 0 {
+		list = "its branches: " + strings.Join(branches, ", ")
+	}
+	if o.Branch != "" {
+		return fmt.Errorf("cloning %s: it has no branch %s; %s", o.URL, o.Branch, list)
+	}
+	what := "its default branch doesn't exist"
+	if head != "" {
+		what = fmt.Sprintf("its default branch (%s) doesn't exist", head)
+	}
+	return fmt.Errorf("cloning %s: %s; %s\n(name one with -branch, or set the repo's default branch on the server)",
+		o.URL, what, list)
+}
+
+// remoteBranches lists a remote's branches and the branch its HEAD names,
+// as far as the remote tells.
+func remoteBranches(url string) (head string, branches []string) {
+	r := git.NewRemote(memory.NewStorage(), &config.RemoteConfig{Name: "origin", URLs: []string{url}})
+	refs, err := r.List(&git.ListOptions{})
+	if err != nil {
+		return "", nil
+	}
+	for _, ref := range refs {
+		switch {
+		case ref.Name() == plumbing.HEAD && ref.Type() == plumbing.SymbolicReference:
+			head = ref.Target().Short()
+		case ref.Name().IsBranch():
+			branches = append(branches, ref.Name().Short())
+		}
+	}
+	slices.Sort(branches)
+	return head, branches
 }
 
 // hint adds advice for the errors people meet first with SSH URLs.

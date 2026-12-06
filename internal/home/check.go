@@ -36,7 +36,7 @@ func Check(homeDir, repoDir string, c *config.Config, find func(string) string) 
 
 	// files/: errors that make apply leave a file out, encrypted files
 	// without a key.
-	entries, locked, errs := readFiles(filepath.Join(repoDir, FilesDir), nil)
+	entries, locked, errs := readFiles(repoDir, nil)
 	for _, err := range errs {
 		add("%v", err)
 	}

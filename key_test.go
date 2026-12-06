@@ -2,6 +2,7 @@ package main
 
 import (
 	"bytes"
+	"fmt"
 	"io"
 	"os"
 	"path/filepath"
@@ -246,3 +247,12 @@ func TestEncryptHomeBehindLink(t *testing.T) {
 }
 
 var timeZero = time.Time{}
+
+func TestErrorsShowHomeAsTilde(t *testing.T) {
+	k := newKeyTest(t)
+	var out bytes.Buffer
+	showError(&out, fmt.Errorf("mkdir %s: permission denied", filepath.Join(k.home, ".local", "share")))
+	if got := out.String(); got != "hiwthi: mkdir ~/.local/share: permission denied\n" {
+		t.Errorf("got %q", got)
+	}
+}

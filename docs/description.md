@@ -121,6 +121,10 @@ becomes `~/.vimrc`, `files/.config/foo/bar.conf` becomes `~/.config/foo/bar.conf
   Symbolic links are copied as links. `~/.ssh` and `~/.gnupg` are created private (0700).
 - A file in your home that differs is **replaced**, after a copy is saved under
   `~/.local/state/hiwthi/backup/<date-time>/`. `hiwthi diff` shows the difference first.
+- Files git ignores are left out: those matched by your repo's `.gitignore` or by your own
+  global ignore file. So the swap and backup files your editor leaves next to a file you
+  are editing (`.vimrc.swp`, `.vimrc~`) don't reach your home. The template's `.gitignore`
+  covers the common editors; add your own patterns to it.
 - Files whose name ends in `.age` are encrypted: see [Secrets](secrets.md).
 - A startup file you keep here (`.bashrc`, `.gitconfig`, …) gets Hiwthi's line as it is
   copied. `hiwthi check` reminds you to add the line to the repo's copy too.

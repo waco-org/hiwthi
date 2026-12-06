@@ -3,6 +3,7 @@ package home
 import (
 	"bytes"
 	"io/fs"
+	"maps"
 	"os"
 	"path/filepath"
 	"strings"
@@ -282,5 +283,80 @@ func TestDirectoryInTheWay(t *testing.T) {
 	if _, err := ApplyFiles(nil, home, repoWith(t, map[string]string{".vimrc": "x"}), backup,
 		&config.Config{}); err == nil {
 		t.Error("expected an error")
+	}
+}
+
+func TestSecretAlreadyThereMadePrivate(t *testing.T) {
+	home := t.TempDir()
+	id := newKey(t)
+	giveKey(t, home, id)
+	repo := repoWith(t, nil)
+	encrypt(t, repo, ".netrc", "machine x\n", id.Recipient())
+	path := filepath.Join(home, ".netrc")
+	if err := os.WriteFile(path, []byte("machine x\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+
+	// diff plans the change of mode alone.
+	w := &Writer{Dry: true}
+	if _, err := ApplyFiles(w, home, repo, backup, &config.Config{}); err != nil {
+		t.Fatal(err)
+	}
+	plans := w.Plans()
+	if len(plans) != 1 || plans[0].Mode != "0644 → 0600" || plans[0].Old != plans[0].New {
+		t.Fatalf("plans = %+v", plans)
+	}
+	if m := mode(t, path); m != 0o644 {
+		t.Fatalf("dry run changed the mode to %v", m)
+	}
+
+	got := applyFiles(t, home, repo, &config.Config{})
+	if got[".netrc"] != "made readable only by you (was 0644)" {
+		t.Errorf("changes = %v", got)
+	}
+	if m := mode(t, path); m != 0o600 {
+		t.Errorf("mode %v, want 0600", m)
+	}
+	// A plain file keeps the mode the user gave it.
+	if got := applyFiles(t, home, repo, &config.Config{}); len(got) != 0 {
+		t.Errorf("second apply: %v", got)
+	}
+}
+
+func TestSkipsWhatGitIgnores(t *testing.T) {
+	// The user's own git settings stay out of the test.
+	user := t.TempDir()
+	t.Setenv("HOME", user)
+	t.Setenv("XDG_CONFIG_HOME", filepath.Join(user, ".config"))
+
+	home := t.TempDir()
+	repo := repoWith(t, map[string]string{
+		".vimrc":             "set nu\n",
+		".vimrc.swp":         "swap",
+		".bashrc~":           "backup",
+		"scratch/notes.txt":  "x",
+		".config/app/a.log":  "log",
+		".config/app/a.conf": "conf",
+	})
+	write := func(path, content string) {
+		if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(path, []byte(content), 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	write(filepath.Join(repo, ".gitignore"), "*.swp\n*~\n/files/scratch/\n")
+	// The global ignore file, as git reads it without core.excludesFile.
+	write(filepath.Join(user, ".config", "git", "ignore"), "*.log\n")
+
+	got := applyFiles(t, home, repo, &config.Config{})
+	want := map[string]string{".vimrc": "created", ".config/app/a.conf": "created"}
+	if !maps.Equal(got, want) {
+		t.Errorf("changes = %v, want %v", got, want)
+	}
+	// check sees the same files/.
+	if found := Check(home, repo, &config.Config{}, noSystem); len(found) != 0 {
+		t.Errorf("check: %v", found)
 	}
 }

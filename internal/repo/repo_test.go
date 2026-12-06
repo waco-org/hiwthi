@@ -237,3 +237,53 @@ func TestPullRefusesDivergence(t *testing.T) {
 		t.Errorf("err = %v, want a divergence error", err)
 	}
 }
+
+func TestCloneSaysWhereWhenItCantCreate(t *testing.T) {
+	parent := t.TempDir()
+	if err := os.Chmod(parent, 0o555); err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { os.Chmod(parent, 0o755) })
+	dir := filepath.Join(parent, "share", "repo")
+	err := Clone(CloneOptions{URL: "https://example.org/x.git", Dir: dir})
+	if err == nil || !strings.Contains(err.Error(), "cloning into "+dir+": ") {
+		t.Errorf("err = %v", err)
+	}
+}
+
+func TestCloneExplainsMissingBranches(t *testing.T) {
+	src := source(t)
+	r, err := git.PlainOpen(src)
+	if err != nil {
+		t.Fatal(err)
+	}
+	// HEAD naming a branch that doesn't exist, as after a bare clone of a
+	// bundle without HEAD.
+	if err := r.Storer.SetReference(plumbing.NewSymbolicReference(plumbing.HEAD, "refs/heads/master")); err != nil {
+		t.Fatal(err)
+	}
+	err = Clone(CloneOptions{URL: src, Dir: filepath.Join(t.TempDir(), "repo")})
+	if err == nil || !strings.Contains(err.Error(), "its branches: laptop, main") ||
+		!strings.Contains(err.Error(), "-branch") {
+		t.Errorf("missing default branch: %v", err)
+	}
+	err = Clone(CloneOptions{URL: src, Dir: filepath.Join(t.TempDir(), "repo"), Branch: "desktop"})
+	if err == nil || !strings.Contains(err.Error(), "it has no branch desktop; its branches: laptop, main") {
+		t.Errorf("missing branch: %v", err)
+	}
+	// Naming an existing branch works.
+	if err := Clone(CloneOptions{URL: src, Dir: filepath.Join(t.TempDir(), "repo"), Branch: "main"}); err != nil {
+		t.Errorf("-branch main: %v", err)
+	}
+}
+
+func TestCloneExplainsEmptyRepo(t *testing.T) {
+	src := t.TempDir()
+	if _, err := git.PlainInit(src, true); err != nil {
+		t.Fatal(err)
+	}
+	err := Clone(CloneOptions{URL: src, Dir: filepath.Join(t.TempDir(), "repo")})
+	if err == nil || !strings.Contains(err.Error(), "the repo is empty: push your copy of the template") {
+		t.Errorf("empty repo: %v", err)
+	}
+}

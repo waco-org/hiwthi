@@ -68,6 +68,8 @@ under `files/` decrypt with it: `age -d -i key.txt files/.pypirc.age`.
 
 ## Good to know
 
+- Decrypted files are readable only by you (0600). If the file was already in your home
+  with the same content but readable by others, `apply` makes it private.
 - A machine without the key gets everything else; the encrypted files are skipped, and
   `apply -verbose` and `check` say so.
 - A key that doesn't decrypt a file is an error for that file only.
