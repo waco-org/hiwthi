@@ -14,6 +14,7 @@ import (
 	"filippo.io/age"
 
 	"github.com/waco-org/hiwthi/internal/config"
+	"github.com/waco-org/hiwthi/internal/secret"
 	"github.com/waco-org/hiwthi/internal/shell"
 	"github.com/waco-org/hiwthi/internal/startup"
 )
@@ -23,8 +24,8 @@ import (
 const FilesDir = "files"
 
 // KeyFile holds this machine's age identities, relative to the home: the
-// key that decrypts the repo's .age files. Copied to each machine by hand;
-// never in the repo.
+// key that decrypts the repo's .age files. hiwthi key makes it, or gets it
+// from the repo's passphrase-protected copy; copying it by hand works too.
 const KeyFile = ConfigDir + "/key.txt"
 
 // BackupDir is where files Hiwthi replaces are saved, relative to the home,
@@ -36,6 +37,12 @@ var privateDirs = []string{".ssh", ".gnupg"}
 
 // owned are the files Hiwthi generates: files/ can't provide them.
 var owned = []string{shell.EnvFile, shell.InteractiveFile, GitFile, HgFile, "key.txt"}
+
+// Owned reports whether Hiwthi writes the file itself, so files/ can't
+// provide it; rel is relative to the home.
+func Owned(rel string) bool {
+	return filepath.Dir(rel) == ConfigDir && slices.Contains(owned, filepath.Base(rel))
+}
 
 // entry is one file of files/, as it will be in the home.
 type entry struct {
@@ -71,8 +78,12 @@ func ApplyFiles(w *Writer, homeDir, repoDir, backup string, c *config.Config) ([
 	}
 
 	var changes []Change
+	why := "skipped: encrypted, and there is no ~/" + KeyFile
+	if _, err := os.Stat(filepath.Join(repoDir, secret.RepoFile)); err == nil {
+		why += " (hiwthi key gets it from the repo)"
+	}
 	for _, rel := range locked {
-		changes = append(changes, note(rel, "skipped: encrypted, and there is no ~/"+KeyFile))
+		changes = append(changes, note(rel, why))
 	}
 	for _, e := range entries {
 		if e.link == "" {
@@ -140,7 +151,7 @@ func readFiles(dir string, identities []age.Identity) (entries []entry, locked [
 		fail := func(err error) {
 			errs = append(errs, fmt.Errorf("%s/%s: %w", FilesDir, src, err))
 		}
-		if filepath.Dir(rel) == ConfigDir && slices.Contains(owned, filepath.Base(rel)) {
+		if Owned(rel) {
 			fail(errors.New("Hiwthi writes this file itself"))
 			return nil
 		}

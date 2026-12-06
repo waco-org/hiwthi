@@ -15,7 +15,8 @@ but doesn't need it.
   the versions this Hiwthi pins, checksums verified, in `~/.local/share/hiwthi/bin`. A
   system-wide copy, such as the one [Waco](https://github.com/waco-org/waco) installs,
   is always preferred.
-- Commands (planned): `hiwthi init <repo>`, `apply`, `update`, `diff`, `check`,
+- Commands: `hiwthi init <repo>`, `apply`, `update`, `diff`, `check`, `key` and `encrypt`
+  (secrets, with [age](https://age-encryption.org/) built in); planned:
   `capture`.
 
 Design notes are kept in a separate, private repo for now.

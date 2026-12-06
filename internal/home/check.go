@@ -9,6 +9,7 @@ import (
 
 	"github.com/waco-org/hiwthi/internal/config"
 	"github.com/waco-org/hiwthi/internal/fetch"
+	"github.com/waco-org/hiwthi/internal/secret"
 	"github.com/waco-org/hiwthi/internal/startup"
 )
 
@@ -39,12 +40,21 @@ func Check(homeDir, repoDir string, c *config.Config, find func(string) string) 
 	for _, err := range errs {
 		add("%v", err)
 	}
-	if len(locked) > 0 {
-		if _, err := os.Stat(filepath.Join(homeDir, KeyFile)); err != nil {
-			add("%s/: %d encrypted file(s) skipped (%s): no ~/%s on this machine",
-				FilesDir, len(locked), joinHome(locked), KeyFile)
-		} else if _, err := loadKey(homeDir); err != nil {
+	_, keyErr := os.Stat(filepath.Join(homeDir, KeyFile))
+	_, repoKeyErr := os.Stat(filepath.Join(repoDir, secret.RepoFile))
+	switch {
+	case keyErr != nil && repoKeyErr == nil:
+		add("%s: this machine has no ~/%s; hiwthi key makes it from this protected copy "+
+			"(it asks for the passphrase)", secret.RepoFile, KeyFile)
+	case len(locked) > 0 && keyErr != nil:
+		add("%s/: %d encrypted file(s) skipped (%s): no ~/%s on this machine",
+			FilesDir, len(locked), joinHome(locked), KeyFile)
+	case len(locked) > 0:
+		if _, err := loadKey(homeDir); err != nil {
 			add("%v", err)
+		} else if repoKeyErr != nil {
+			add("~/%s has no protected copy in the repo; hiwthi key stores one (%s), "+
+				"so a new machine gets the key with its passphrase", KeyFile, secret.RepoFile)
 		}
 	}
 
