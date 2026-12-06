@@ -126,7 +126,7 @@ func runKey(args []string, stdout, stderr io.Writer) int {
 		return 2
 	}
 	if err := key(repoDir, stdout, stderr); err != nil {
-		fmt.Fprintln(stderr, "hiwthi:", err)
+		showError(stderr, err)
 		return 1
 	}
 	return 0
@@ -283,7 +283,7 @@ func runEncrypt(args []string, stdout, stderr io.Writer) int {
 	}
 	h, err := os.UserHomeDir()
 	if err != nil {
-		fmt.Fprintln(stderr, "hiwthi:", err)
+		showError(stderr, err)
 		return 1
 	}
 	if *dir == "" {
@@ -298,13 +298,13 @@ func runEncrypt(args []string, stdout, stderr io.Writer) int {
 		err = fmt.Errorf("no ~/%s: hiwthi key makes one, or gets it from the repo", home.KeyFile)
 	}
 	if err != nil {
-		fmt.Fprintln(stderr, "hiwthi:", err)
+		showError(stderr, err)
 		return 1
 	}
 	status := 0
 	for _, f := range files {
 		if err := encryptOne(h, *dir, keyText, f, stdout); err != nil {
-			fmt.Fprintf(stderr, "hiwthi: %s: %v\n", f, err)
+			showError(stderr, fmt.Errorf("%s: %w", f, err))
 			status = 1
 		}
 	}

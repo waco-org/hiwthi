@@ -244,6 +244,19 @@ func install(w *Writer, homeDir, backup string, e entry) ([]Change, error) {
 
 	if !missing {
 		if same(path, info, e) {
+			// A decrypted secret is kept private even when its content
+			// was already there, readable by others.
+			if perm := info.Mode().Perm(); e.mode == 0o600 && perm&0o077 != 0 {
+				what := fmt.Sprintf("made readable only by you (was %04o)", perm)
+				if w.dry() {
+					w.recordMode(e.rel, path, e.text(), perm, 0o600)
+					return []Change{{Path: e.rel, What: what}}, nil
+				}
+				if err := os.Chmod(path, 0o600); err != nil {
+					return fail(err)
+				}
+				return []Change{{Path: e.rel, What: what}}, nil
+			}
 			return nil, nil
 		}
 		if info.IsDir() {

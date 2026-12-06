@@ -284,3 +284,40 @@ func TestDirectoryInTheWay(t *testing.T) {
 		t.Error("expected an error")
 	}
 }
+
+func TestSecretAlreadyThereMadePrivate(t *testing.T) {
+	home := t.TempDir()
+	id := newKey(t)
+	giveKey(t, home, id)
+	repo := repoWith(t, nil)
+	encrypt(t, repo, ".netrc", "machine x\n", id.Recipient())
+	path := filepath.Join(home, ".netrc")
+	if err := os.WriteFile(path, []byte("machine x\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+
+	// diff plans the change of mode alone.
+	w := &Writer{Dry: true}
+	if _, err := ApplyFiles(w, home, repo, backup, &config.Config{}); err != nil {
+		t.Fatal(err)
+	}
+	plans := w.Plans()
+	if len(plans) != 1 || plans[0].Mode != "0644 → 0600" || plans[0].Old != plans[0].New {
+		t.Fatalf("plans = %+v", plans)
+	}
+	if m := mode(t, path); m != 0o644 {
+		t.Fatalf("dry run changed the mode to %v", m)
+	}
+
+	got := applyFiles(t, home, repo, &config.Config{})
+	if got[".netrc"] != "made readable only by you (was 0644)" {
+		t.Errorf("changes = %v", got)
+	}
+	if m := mode(t, path); m != 0o600 {
+		t.Errorf("mode %v, want 0600", m)
+	}
+	// A plain file keeps the mode the user gave it.
+	if got := applyFiles(t, home, repo, &config.Config{}); len(got) != 0 {
+		t.Errorf("second apply: %v", got)
+	}
+}

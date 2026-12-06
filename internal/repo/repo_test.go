@@ -237,3 +237,16 @@ func TestPullRefusesDivergence(t *testing.T) {
 		t.Errorf("err = %v, want a divergence error", err)
 	}
 }
+
+func TestCloneSaysWhereWhenItCantCreate(t *testing.T) {
+	parent := t.TempDir()
+	if err := os.Chmod(parent, 0o555); err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { os.Chmod(parent, 0o755) })
+	dir := filepath.Join(parent, "share", "repo")
+	err := Clone(CloneOptions{URL: "https://example.org/x.git", Dir: dir})
+	if err == nil || !strings.Contains(err.Error(), "cloning into "+dir+": ") {
+		t.Errorf("err = %v", err)
+	}
+}

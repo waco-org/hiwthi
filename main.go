@@ -9,6 +9,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"strings"
 	"time"
 
 	"go.yaml.in/yaml/v3"
@@ -105,12 +106,12 @@ func runCheck(args []string, stdout, stderr io.Writer) int {
 	}
 	c, err := config.Load(repo)
 	if err != nil {
-		fmt.Fprintln(stderr, "hiwthi:", err)
+		showError(stderr, err)
 		return 1
 	}
 	h, err := os.UserHomeDir()
 	if err != nil {
-		fmt.Fprintln(stderr, "hiwthi:", err)
+		showError(stderr, err)
 		return 1
 	}
 	finder := &fetch.Finder{Home: h, Path: home.ShellPath(h, c.Shell, os.Getenv("PATH"))}
@@ -132,18 +133,18 @@ func runConfig(args []string, stdout, stderr io.Writer) int {
 
 	// Load checks everything; LoadNode gives the merged text to show.
 	if _, err := config.Load(repo); err != nil {
-		fmt.Fprintln(stderr, "hiwthi:", err)
+		showError(stderr, err)
 		return 1
 	}
 	merged, err := config.LoadNode(repo)
 	if err != nil {
-		fmt.Fprintln(stderr, "hiwthi:", err)
+		showError(stderr, err)
 		return 1
 	}
 	enc := yaml.NewEncoder(stdout)
 	enc.SetIndent(2)
 	if err := enc.Encode(merged); err != nil {
-		fmt.Fprintln(stderr, "hiwthi:", err)
+		showError(stderr, err)
 		return 1
 	}
 	return 0
@@ -172,7 +173,7 @@ func parseRepo(cmd string, args []string, stderr io.Writer, verbose *bool) (stri
 	if *repo == "" {
 		h, err := os.UserHomeDir()
 		if err != nil {
-			fmt.Fprintln(stderr, "hiwthi:", err)
+			showError(stderr, err)
 			return "", false
 		}
 		*repo = filepath.Join(h, defaultRepo)
@@ -197,7 +198,7 @@ func runUpdate(args []string, stdout, stderr io.Writer) int {
 	}
 	changed, err := repo.Pull(dir, stderr)
 	if err != nil {
-		fmt.Fprintln(stderr, "hiwthi:", err)
+		showError(stderr, err)
 		return 1
 	}
 	if !changed {
@@ -214,12 +215,12 @@ const verboseHelp = "also report what is skipped and which mise and uv are used,
 func apply(repo string, verbose bool, stdout, stderr io.Writer) int {
 	c, err := config.Load(repo)
 	if err != nil {
-		fmt.Fprintln(stderr, "hiwthi:", err)
+		showError(stderr, err)
 		return 1
 	}
 	h, err := os.UserHomeDir()
 	if err != nil {
-		fmt.Fprintln(stderr, "hiwthi:", err)
+		showError(stderr, err)
 		return 1
 	}
 	backup := filepath.Join(home.BackupDir, time.Now().Format("20060102-150405"))
@@ -251,14 +252,14 @@ func apply(repo string, verbose bool, stdout, stderr io.Writer) int {
 			fmt.Fprintln(stdout, line)
 		}
 		if err != nil {
-			fmt.Fprintln(stderr, "hiwthi:", err)
+			showError(stderr, err)
 			status = 1
 		}
 		return err == nil
 	}
 	prev, err := home.LoadApplied(h)
 	if err != nil {
-		fmt.Fprintln(stderr, "hiwthi:", err)
+		showError(stderr, err)
 		status = 1
 	}
 	for _, part := range home.FileParts(nil, repo, backup) {
@@ -283,7 +284,7 @@ func apply(repo string, verbose bool, stdout, stderr io.Writer) int {
 		}
 	}
 	if err := home.RecordApplied(h, prev, c, done); err != nil {
-		fmt.Fprintln(stderr, "hiwthi:", err)
+		showError(stderr, err)
 		status = 1
 	}
 	return status
@@ -350,7 +351,7 @@ func runInit(args []string, stdout, stderr io.Writer) int {
 	if *dir == "" {
 		h, err := os.UserHomeDir()
 		if err != nil {
-			fmt.Fprintln(stderr, "hiwthi:", err)
+			showError(stderr, err)
 			return 1
 		}
 		*dir = filepath.Join(h, defaultRepo)
@@ -361,7 +362,7 @@ func runInit(args []string, stdout, stderr io.Writer) int {
 	case errors.Is(err, repo.ErrAlreadyCloned):
 		fmt.Fprintf(stdout, "%s already holds %s\n", *dir, urls[0])
 	case err != nil:
-		fmt.Fprintln(stderr, "hiwthi:", err)
+		showError(stderr, err)
 		return 1
 	default:
 		fmt.Fprintf(stdout, "cloned %s into %s\n", urls[0], *dir)
@@ -369,11 +370,21 @@ func runInit(args []string, stdout, stderr io.Writer) int {
 	// The key before apply, so that it decrypts the secrets.
 	status := 0
 	if err := initKey(*dir, stdout, stderr); err != nil {
-		fmt.Fprintln(stderr, "hiwthi:", err)
+		showError(stderr, err)
 		status = 1
 	}
 	if *noApply {
 		return status
 	}
 	return max(status, apply(*dir, *verbose, stdout, stderr))
+}
+
+// showError prints an error, with paths in the home shown as ~/…, as
+// Hiwthi shows them elsewhere.
+func showError(stderr io.Writer, err error) {
+	msg := err.Error()
+	if h, herr := os.UserHomeDir(); herr == nil && h != "/" {
+		msg = strings.ReplaceAll(msg, h+string(filepath.Separator), "~/")
+	}
+	fmt.Fprintln(stderr, "hiwthi:", msg)
 }

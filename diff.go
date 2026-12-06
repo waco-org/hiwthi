@@ -22,12 +22,12 @@ func runDiff(args []string, stdout, stderr io.Writer) int {
 	}
 	c, err := config.Load(repo)
 	if err != nil {
-		fmt.Fprintln(stderr, "hiwthi:", err)
+		showError(stderr, err)
 		return 1
 	}
 	h, err := os.UserHomeDir()
 	if err != nil {
-		fmt.Fprintln(stderr, "hiwthi:", err)
+		showError(stderr, err)
 		return 1
 	}
 	w := &home.Writer{Dry: true}
@@ -35,14 +35,14 @@ func runDiff(args []string, stdout, stderr io.Writer) int {
 	for _, part := range home.FileParts(w, repo, home.BackupDir) {
 		// Errors are those apply would meet: shown, and the rest goes on.
 		if _, err := part(h, c); err != nil {
-			fmt.Fprintln(stderr, "hiwthi:", err)
+			showError(stderr, err)
 			status = 1
 		}
 	}
 	plans := w.Plans()
 	for _, p := range plans {
 		if err := showPlan(stdout, p); err != nil {
-			fmt.Fprintln(stderr, "hiwthi:", err)
+			showError(stderr, err)
 			return 1
 		}
 	}
@@ -50,7 +50,7 @@ func runDiff(args []string, stdout, stderr io.Writer) int {
 	// The software sections, against the record of the last apply.
 	prev, err := home.LoadApplied(h)
 	if err != nil {
-		fmt.Fprintln(stderr, "hiwthi:", err)
+		showError(stderr, err)
 		return 1
 	}
 	said := len(plans) > 0
@@ -83,6 +83,10 @@ func runDiff(args []string, stdout, stderr io.Writer) int {
 // diff; without one, it only says what would happen.
 func showPlan(out io.Writer, p home.Plan) error {
 	name := "~/" + p.Rel
+	if p.Mode != "" && p.Old == p.New {
+		_, err := fmt.Fprintf(out, "%s: permissions %s (content unchanged)\n", name, p.Mode)
+		return err
+	}
 	diff, err := exec.LookPath("diff")
 	if err != nil {
 		what := "would change"

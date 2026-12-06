@@ -64,11 +64,11 @@ func Clone(o CloneOptions) error {
 	}
 	parent := filepath.Dir(o.Dir)
 	if err := os.MkdirAll(parent, 0o755); err != nil {
-		return err
+		return fmt.Errorf("cloning into %s: %w", o.Dir, err)
 	}
 	tmp, err := os.MkdirTemp(parent, "."+filepath.Base(o.Dir)+".init-*")
 	if err != nil {
-		return err
+		return fmt.Errorf("cloning into %s: %w", o.Dir, err)
 	}
 	defer os.RemoveAll(tmp) // empty after the rename
 
@@ -80,7 +80,10 @@ func Clone(o CloneOptions) error {
 	if _, err := git.PlainClone(tmp, false, opts); err != nil {
 		return fmt.Errorf("cloning %s: %w%s", o.URL, err, hint(o.URL, err))
 	}
-	return os.Rename(tmp, o.Dir)
+	if err := os.Rename(tmp, o.Dir); err != nil {
+		return fmt.Errorf("cloning into %s: %w", o.Dir, err)
+	}
+	return nil
 }
 
 // checkTarget makes sure dir is free for the clone: missing or empty. A clone
