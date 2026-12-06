@@ -36,6 +36,12 @@ Commands:
                       local mise and uv copies no longer used
   diff [-repo DIR]    show, as a unified diff, what apply would change in the
                       files it writes; nothing is written
+  key [-repo DIR]     make sure this machine has your age key, and your repo
+                      a copy of it protected by a passphrase (key.age): make
+                      the key, store the copy, or get the key from it
+  encrypt [-repo DIR] FILE...
+                      encrypt files of your home into the repo's files/
+                      (files/.pypirc.age for ~/.pypirc), for your key
   config [-repo DIR]  show the merged description (common.yml + local.yml)
   version             show Hiwthi's version
 
@@ -71,6 +77,10 @@ func run(args []string, stdout, stderr io.Writer) int {
 		return runDiff(args[1:], stdout, stderr)
 	case "check":
 		return runCheck(args[1:], stdout, stderr)
+	case "key":
+		return runKey(args[1:], stdout, stderr)
+	case "encrypt":
+		return runEncrypt(args[1:], stdout, stderr)
 	case "config":
 		return runConfig(args[1:], stdout, stderr)
 	case "version", "--version", "-version":
@@ -356,8 +366,14 @@ func runInit(args []string, stdout, stderr io.Writer) int {
 	default:
 		fmt.Fprintf(stdout, "cloned %s into %s\n", urls[0], *dir)
 	}
-	if *noApply {
-		return 0
+	// The key before apply, so that it decrypts the secrets.
+	status := 0
+	if err := initKey(*dir, stdout, stderr); err != nil {
+		fmt.Fprintln(stderr, "hiwthi:", err)
+		status = 1
 	}
-	return apply(*dir, *verbose, stdout, stderr)
+	if *noApply {
+		return status
+	}
+	return max(status, apply(*dir, *verbose, stdout, stderr))
 }

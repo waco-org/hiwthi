@@ -8,6 +8,7 @@ import (
 
 	"github.com/waco-org/hiwthi/internal/config"
 	"github.com/waco-org/hiwthi/internal/fetch"
+	"github.com/waco-org/hiwthi/internal/secret"
 )
 
 // noSystem is a find that finds nothing.
@@ -65,8 +66,22 @@ func TestCheckEncryptedWithoutKey(t *testing.T) {
 	wantFindings(t, Check(home, repo, &config.Config{}, noSystem),
 		"2 encrypted file(s) skipped (~/.netrc, ~/.pypirc): no ~/"+KeyFile)
 
+	// With the key, only its missing protected copy is reported.
 	giveKey(t, home, id)
+	wantFindings(t, Check(home, repo, &config.Config{}, noSystem),
+		"has no protected copy in the repo")
+	if err := os.WriteFile(filepath.Join(repo, secret.RepoFile), []byte("x"), 0o644); err != nil {
+		t.Fatal(err)
+	}
 	wantFindings(t, Check(home, repo, &config.Config{}, noSystem))
+
+	// The protected copy without the key: hiwthi key.
+	if err := os.Remove(filepath.Join(home, KeyFile)); err != nil {
+		t.Fatal(err)
+	}
+	wantFindings(t, Check(home, repo, &config.Config{}, noSystem),
+		"key.age: this machine has no ~/"+KeyFile)
+	giveKey(t, home, id)
 
 	// A broken key is reported.
 	if err := os.WriteFile(filepath.Join(home, KeyFile), []byte("junk\n"), 0o600); err != nil {
