@@ -14,6 +14,7 @@ import (
 	"filippo.io/age"
 
 	"github.com/waco-org/hiwthi/internal/config"
+	"github.com/waco-org/hiwthi/internal/repo"
 	"github.com/waco-org/hiwthi/internal/secret"
 	"github.com/waco-org/hiwthi/internal/shell"
 	"github.com/waco-org/hiwthi/internal/startup"
@@ -63,7 +64,7 @@ func ApplyFiles(w *Writer, homeDir, repoDir, backup string, c *config.Config) ([
 	if err != nil {
 		return nil, err
 	}
-	entries, locked, errs := readFiles(filepath.Join(repoDir, FilesDir), identities)
+	entries, locked, errs := readFiles(repoDir, identities)
 
 	// The hooks are planned as they will be once the files are copied.
 	present := map[string]bool{}
@@ -127,25 +128,38 @@ func loadKey(homeDir string) ([]age.Identity, error) {
 	return ids, nil
 }
 
-// readFiles reads files/ into entries. A missing files/ is empty. Without
-// identities, encrypted files are left out: locked names them, as in the
-// home. Errors concern single files, which are left out.
-func readFiles(dir string, identities []age.Identity) (entries []entry, locked []string, _ []error) {
+// readFiles reads the repo's files/ into entries. A missing files/ is
+// empty. What git ignores is left out: an editor's swap or backup files
+// would otherwise reach the home. Without identities, encrypted files are
+// left out: locked names them, as in the home. Errors concern single
+// files, which are left out.
+func readFiles(repoDir string, identities []age.Identity) (entries []entry, locked []string, _ []error) {
 	var errs []error
+	dir := filepath.Join(repoDir, FilesDir)
+	ignored, err := repo.Ignored(repoDir)
+	if err != nil {
+		return nil, nil, []error{fmt.Errorf("reading git's ignore rules: %w", err)}
+	}
 	seen := map[string]string{} // home name → name in files/
-	err := filepath.WalkDir(dir, func(path string, d fs.DirEntry, err error) error {
+	err = filepath.WalkDir(dir, func(path string, d fs.DirEntry, err error) error {
 		if err != nil {
 			if path == dir && errors.Is(err, fs.ErrNotExist) {
 				return filepath.SkipDir
 			}
 			return err
 		}
-		if d.IsDir() {
-			return nil
-		}
 		src, err := filepath.Rel(dir, path)
 		if err != nil {
 			return err
+		}
+		if path != dir && ignored(filepath.Join(FilesDir, src), d.IsDir()) {
+			if d.IsDir() {
+				return filepath.SkipDir
+			}
+			return nil
+		}
+		if d.IsDir() {
+			return nil
 		}
 		rel := strings.TrimSuffix(src, ".age")
 		fail := func(err error) {
