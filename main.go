@@ -229,7 +229,13 @@ func apply(repo string, verbose bool, stdout, stderr io.Writer) int {
 	path := home.ShellPath(h, c.Shell, os.Getenv("PATH"))
 	finder := &fetch.Finder{Home: h, Path: path}
 	installer := home.Installer{
-		Ensure: finder.Ensure,
+		Ensure: func(t fetch.Tool) (r fetch.Result, err error) {
+			err = slowly(stderr, "downloading "+t.Name+" "+t.Version, func() error {
+				r, err = finder.Ensure(t)
+				return err
+			})
+			return r, err
+		},
 		Find:   finder.Find,
 		Run:    runner(stderr, path, verbose),
 		Output: outputRunner(stderr, path),
@@ -294,6 +300,14 @@ func apply(repo string, verbose bool, stdout, stderr io.Writer) int {
 // write to out and never wait for an answer. Unless verbose, their output
 // is left out when all it says is that nothing needed doing.
 func runner(out io.Writer, path string, verbose bool) home.Runner {
+	run := runQuietly(out, path, verbose)
+	return func(dir, exe string, args ...string) error {
+		return slowly(out, slowStep(exe, args), func() error { return run(dir, exe, args...) })
+	}
+}
+
+// runQuietly is runner without the message for slow steps.
+func runQuietly(out io.Writer, path string, verbose bool) home.Runner {
 	return func(dir, exe string, args ...string) error {
 		cmd := exec.Command(exe, args...)
 		cmd.Dir = dir
