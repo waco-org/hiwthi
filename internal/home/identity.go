@@ -50,7 +50,8 @@ func ApplyIdentity(homeDir string, c *config.Config) ([]Change, error) {
 	var errs []error
 	for _, t := range identityTools(id) {
 		if !installed(t.command) {
-			continue // not installed: skipped silently
+			changes = append(changes, note("", fmt.Sprintf("identity for %s skipped: %s isn't installed", t.command, t.command)))
+			continue
 		}
 		ch, err := writeOwned(homeDir, t.target, t.content)
 		changes = append(changes, ch...)

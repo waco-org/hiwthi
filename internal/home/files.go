@@ -56,7 +56,7 @@ func ApplyFiles(homeDir, repoDir, backup string, c *config.Config) ([]Change, er
 	if err != nil {
 		return nil, err
 	}
-	entries, errs := readFiles(filepath.Join(repoDir, FilesDir), identities)
+	entries, locked, errs := readFiles(filepath.Join(repoDir, FilesDir), identities)
 
 	// The hooks are planned as they will be once the files are copied.
 	present := map[string]bool{}
@@ -71,6 +71,9 @@ func ApplyFiles(homeDir, repoDir, backup string, c *config.Config) ([]Change, er
 	}
 
 	var changes []Change
+	for _, rel := range locked {
+		changes = append(changes, note(rel, "skipped: encrypted, and there is no ~/"+KeyFile))
+	}
 	for _, e := range entries {
 		if e.link == "" {
 			text := string(e.content)
@@ -113,10 +116,10 @@ func loadKey(homeDir string) ([]age.Identity, error) {
 	return ids, nil
 }
 
-// readFiles reads files/ into entries. A missing files/ is empty. Errors
-// concern single files, which are left out.
-func readFiles(dir string, identities []age.Identity) ([]entry, []error) {
-	var entries []entry
+// readFiles reads files/ into entries. A missing files/ is empty. Without
+// identities, encrypted files are left out: locked names them, as in the
+// home. Errors concern single files, which are left out.
+func readFiles(dir string, identities []age.Identity) (entries []entry, locked []string, _ []error) {
 	var errs []error
 	seen := map[string]string{} // home name → name in files/
 	err := filepath.WalkDir(dir, func(path string, d fs.DirEntry, err error) error {
@@ -165,7 +168,8 @@ func readFiles(dir string, identities []age.Identity) ([]entry, []error) {
 			return nil
 		case rel != src: // .age
 			if len(identities) == 0 {
-				return nil // no key on this machine: skipped silently
+				locked = append(locked, rel)
+				return nil
 			}
 			if e.content, err = decrypt(path, identities); err != nil {
 				fail(err)
@@ -188,7 +192,7 @@ func readFiles(dir string, identities []age.Identity) ([]entry, []error) {
 	if err != nil {
 		errs = append(errs, err)
 	}
-	return entries, errs
+	return entries, locked, errs
 }
 
 func decrypt(path string, identities []age.Identity) ([]byte, error) {
@@ -260,7 +264,7 @@ func install(homeDir, backup string, e entry) ([]Change, error) {
 	} else if _, err := startup.WriteFile(path, string(e.content), e.mode); err != nil {
 		return fail(err)
 	}
-	return []Change{{e.rel, what}}, nil
+	return []Change{{Path: e.rel, What: what}}, nil
 }
 
 // same tells whether the file at path already is e.

@@ -14,10 +14,18 @@ import (
 // Fixed, not $XDG_CONFIG_HOME: the marked lines name it.
 const ConfigDir = ".config/hiwthi"
 
-// Change is one file Hiwthi created or changed.
+// Change is one file Hiwthi created or changed or, with Note set, something
+// worth knowing that changed nothing: a part skipped, the copy of a tool in
+// use. Notes are shown only on request (apply -verbose).
 type Change struct {
-	Path string // relative to the home
+	Path string // relative to the home; "" for a note about no file
 	What string
+	Note bool
+}
+
+// note returns a Change that is a note.
+func note(path, what string) Change {
+	return Change{Path: path, What: what, Note: true}
 }
 
 // writeOwned writes one of the files Hiwthi owns in ConfigDir.
@@ -27,7 +35,7 @@ func writeOwned(homeDir, name, content string) ([]Change, error) {
 	if err != nil || !wrote {
 		return nil, err
 	}
-	return []Change{{rel, "written"}}, nil
+	return []Change{{Path: rel, What: "written"}}, nil
 }
 
 // hookSpec is one marked line to keep in a file Hiwthi doesn't own.
@@ -47,7 +55,7 @@ func hook(homeDir string, h hookSpec) ([]Change, error) {
 	if err != nil || r == startup.Unchanged {
 		return nil, err
 	}
-	return []Change{{h.rel, fmt.Sprintf("line %s", r)}}, nil
+	return []Change{{Path: h.rel, What: fmt.Sprintf("line %s", r)}}, nil
 }
 
 // inHome returns a function telling whether a file, relative to homeDir,

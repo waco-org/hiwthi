@@ -87,11 +87,7 @@ func applyFiles(t *testing.T, home, repo string, c *config.Config) map[string]st
 	if err != nil {
 		t.Fatalf("ApplyFiles: %v", err)
 	}
-	m := map[string]string{}
-	for _, ch := range changes {
-		m[ch.Path] = ch.What
-	}
-	return m
+	return changeMap(changes)
 }
 
 func mode(t *testing.T, path string) fs.FileMode {
@@ -171,8 +167,9 @@ func TestSkipsEncryptedWithoutKey(t *testing.T) {
 	repo := repoWith(t, map[string]string{".vimrc": "x\n"})
 	encrypt(t, repo, ".pypirc", "secret", newKey(t).Recipient())
 	got := applyFiles(t, home, repo, &config.Config{})
-	if len(got) != 1 || got[".vimrc"] != "created" {
-		t.Errorf("changes = %v, want only .vimrc", got)
+	if len(got) != 2 || got[".vimrc"] != "created" ||
+		got["note .pypirc"] != "skipped: encrypted, and there is no ~/"+KeyFile {
+		t.Errorf("changes = %v, want .vimrc and a note about .pypirc", got)
 	}
 }
 

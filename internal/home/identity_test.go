@@ -35,11 +35,7 @@ func applyIdentity(t *testing.T, home string, c *config.Config) map[string]strin
 	if err != nil {
 		t.Fatalf("ApplyIdentity: %v", err)
 	}
-	m := map[string]string{}
-	for _, ch := range changes {
-		m[ch.Path] = ch.What
-	}
-	return m
+	return changeMap(changes)
 }
 
 func TestIdentityForBothTools(t *testing.T) {
@@ -75,8 +71,10 @@ func TestIdentityForBothTools(t *testing.T) {
 func TestIdentitySkipsMissingTools(t *testing.T) {
 	withTools(t)
 	home := t.TempDir()
-	if got := applyIdentity(t, home, identity("Ann", "ann@example.org")); len(got) != 0 {
-		t.Errorf("changes = %v, want none", got)
+	got := applyIdentity(t, home, identity("Ann", "ann@example.org"))
+	want := "identity for git skipped: git isn't installed; identity for hg skipped: hg isn't installed"
+	if len(got) != 1 || got["note "] != want {
+		t.Errorf("changes = %v, want only the notes %q", got, want)
 	}
 }
 
