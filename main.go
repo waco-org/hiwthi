@@ -224,11 +224,8 @@ func apply(repo string, verbose bool, stdout, stderr io.Writer) int {
 		Output: outputRunner(stderr, path),
 	}
 	// Each part goes on when another fails: they touch different files.
-	// Installations last: they take the longest and need the network.
 	status := 0
-	parts := append(home.FileParts(nil, repo, backup),
-		installer.ApplyTools, installer.ApplyPython, installer.ApplyFlatpaks)
-	for _, part := range parts {
+	run := func(part home.Part) bool {
 		changes, err := part(h, c)
 		for _, ch := range changes {
 			if ch.Note && !verbose {
@@ -247,6 +244,34 @@ func apply(repo string, verbose bool, stdout, stderr io.Writer) int {
 			fmt.Fprintln(stderr, "hiwthi:", err)
 			status = 1
 		}
+		return err == nil
+	}
+	prev, err := home.LoadApplied(h)
+	if err != nil {
+		fmt.Fprintln(stderr, "hiwthi:", err)
+		status = 1
+	}
+	for _, part := range home.FileParts(nil, repo, backup) {
+		run(part)
+	}
+	// Installations last: they take the longest and need the network. Each
+	// section that went through is recorded, for diff.
+	var done []string
+	for _, s := range []struct {
+		name string
+		part home.Part
+	}{
+		{home.SectionTools, installer.ApplyTools},
+		{home.SectionPython, installer.ApplyPython},
+		{home.SectionFlatpaks, installer.ApplyFlatpaks},
+	} {
+		if run(s.part) {
+			done = append(done, s.name)
+		}
+	}
+	if err := home.RecordApplied(h, prev, c, done); err != nil {
+		fmt.Fprintln(stderr, "hiwthi:", err)
+		status = 1
 	}
 	return status
 }

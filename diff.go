@@ -40,14 +40,41 @@ func runDiff(args []string, stdout, stderr io.Writer) int {
 		}
 	}
 	plans := w.Plans()
-	if len(plans) == 0 && status == 0 {
-		fmt.Fprintln(stdout, "no differences")
-	}
 	for _, p := range plans {
 		if err := showPlan(stdout, p); err != nil {
 			fmt.Fprintln(stderr, "hiwthi:", err)
 			return 1
 		}
+	}
+
+	// The software sections, against the record of the last apply.
+	prev, err := home.LoadApplied(h)
+	if err != nil {
+		fmt.Fprintln(stderr, "hiwthi:", err)
+		return 1
+	}
+	said := len(plans) > 0
+	var software []home.SoftwareDiff
+	switch {
+	case prev != nil:
+		software = home.CompareApplied(prev, c)
+	case c.Tools != nil || c.Python != nil || len(c.Flatpaks) > 0:
+		fmt.Fprintf(stdout, "tools, python, flatpaks: no ~/%s (apply writes it): "+
+			"can't tell what changed since the last apply\n", home.AppliedFile)
+		said = true
+	}
+	for _, d := range software {
+		said = true
+		fmt.Fprintf(stdout, "%s, since the last apply:\n", d.Section)
+		for _, a := range d.Added {
+			fmt.Fprintf(stdout, "  + %s (apply installs it)\n", a)
+		}
+		for _, r := range d.Dropped {
+			fmt.Fprintf(stdout, "  - %s (stays installed; %s to remove it)\n", r, d.RemoveWith)
+		}
+	}
+	if !said && status == 0 {
+		fmt.Fprintln(stdout, "no differences")
 	}
 	return status
 }
