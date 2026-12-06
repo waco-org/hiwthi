@@ -30,6 +30,10 @@ Commands:
   apply [-repo DIR] [-verbose]
                       make the home match the description (so far: files/,
                       shell, identity, tools, python, flatpaks)
+  check [-repo DIR]   report what apply can't put right by itself: missing
+                      system pieces or key, Hiwthi's line missing from
+                      startup files in files/, files apply leaves alone,
+                      local mise and uv copies no longer used
   config [-repo DIR]  show the merged description (common.yml + local.yml)
   version             show Hiwthi's version
 
@@ -38,7 +42,7 @@ dash or two. apply reports what it changes; -verbose also says what it
 skipped and which mise and uv it used, and shows all their output, even
 when they had nothing to install.
 
-Planned: diff, check, capture.
+Planned: diff, capture.
 `
 
 // version is set at build time with -ldflags "-X main.version=...".
@@ -61,6 +65,8 @@ func run(args []string, stdout, stderr io.Writer) int {
 		return runUpdate(args[1:], stdout, stderr)
 	case "apply":
 		return runApply(args[1:], stdout, stderr)
+	case "check":
+		return runCheck(args[1:], stdout, stderr)
 	case "config":
 		return runConfig(args[1:], stdout, stderr)
 	case "version", "--version", "-version":
@@ -73,6 +79,35 @@ func run(args []string, stdout, stderr io.Writer) int {
 		fmt.Fprintf(stderr, "hiwthi: unknown command %q\n\n%s", args[0], usage)
 		return 2
 	}
+}
+
+// runCheck reports what apply can't put right by itself. Findings aren't
+// failures (a server may never have flatpak): the status is 1 only when the
+// check can't be made.
+func runCheck(args []string, stdout, stderr io.Writer) int {
+	repo, ok := parseRepo("check", args, stderr, nil)
+	if !ok {
+		return 2
+	}
+	c, err := config.Load(repo)
+	if err != nil {
+		fmt.Fprintln(stderr, "hiwthi:", err)
+		return 1
+	}
+	h, err := os.UserHomeDir()
+	if err != nil {
+		fmt.Fprintln(stderr, "hiwthi:", err)
+		return 1
+	}
+	finder := &fetch.Finder{Home: h, Path: home.ShellPath(h, c.Shell, os.Getenv("PATH"))}
+	found := home.Check(h, repo, c, finder.Find)
+	if len(found) == 0 {
+		fmt.Fprintln(stdout, "nothing to report")
+	}
+	for _, f := range found {
+		fmt.Fprintln(stdout, "- "+f)
+	}
+	return 0
 }
 
 func runConfig(args []string, stdout, stderr io.Writer) int {
