@@ -16,7 +16,7 @@ import (
 // hiwthi diff shows the plans.
 type Writer struct {
 	Dry   bool
-	plans map[string]*Plan // by path, symbolic links followed
+	plans map[string]*Plan // by canonical path
 	order []string
 }
 
@@ -48,11 +48,26 @@ func (w *Writer) planned(path string) (string, bool) {
 	if !w.dry() {
 		return "", false
 	}
-	p, ok := w.plans[path]
+	p, ok := w.plans[canonical(path)]
 	if !ok {
 		return "", false
 	}
 	return p.New, true
+}
+
+// canonical returns path with every symbolic link followed, for the parts
+// that exist: the same file gets the same key however it was reached, and
+// the home itself may be behind a link (/var → /private/var on macOS,
+// /home → /var/home on Fedora Atomic).
+func canonical(path string) string {
+	if real, err := filepath.EvalSymlinks(path); err == nil {
+		return real
+	}
+	dir := filepath.Dir(path)
+	if dir == path {
+		return path
+	}
+	return filepath.Join(canonical(dir), filepath.Base(path))
 }
 
 // read reads a file, as planned if it is.
@@ -65,6 +80,7 @@ func (w *Writer) read(path string) ([]byte, error) {
 
 // record plans path's new content; old is what is there now.
 func (w *Writer) record(rel, path, old, content string, created bool) {
+	path = canonical(path)
 	if p, ok := w.plans[path]; ok {
 		p.New = content
 		return
