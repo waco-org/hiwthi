@@ -265,7 +265,10 @@ func apply(repo string, verbose bool, stdout, stderr io.Writer) int {
 		{home.SectionPython, installer.ApplyPython},
 		{home.SectionFlatpaks, installer.ApplyFlatpaks},
 	} {
-		if run(s.part) {
+		ok := run(s.part)
+		// Skipped for lack of flatpak isn't done: once flatpak comes,
+		// diff should still list them as to install.
+		if ok && (s.name != home.SectionFlatpaks || finder.Find("flatpak") != "") {
 			done = append(done, s.name)
 		}
 	}
