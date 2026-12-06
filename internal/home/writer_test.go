@@ -14,7 +14,11 @@ import (
 func snapshot(t *testing.T, dir string) map[string]string {
 	t.Helper()
 	m := map[string]string{}
-	err := filepath.WalkDir(dir, func(path string, d fs.DirEntry, err error) error {
+	dir, err := filepath.EvalSymlinks(dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	err = filepath.WalkDir(dir, func(path string, d fs.DirEntry, err error) error {
 		if err != nil || d.IsDir() {
 			return err
 		}
@@ -43,8 +47,19 @@ func runParts(t *testing.T, w *Writer, home, repo string, c *config.Config) []Ch
 
 // A dry run writes nothing, and plans exactly what apply then writes.
 func TestDryRunPlansWhatApplyWrites(t *testing.T) {
+	t.Run("home", func(t *testing.T) { testDryRun(t, t.TempDir()) })
+	// As on macOS (/var → /private/var) or Fedora Atomic (/home → /var/home).
+	t.Run("home through a symbolic link", func(t *testing.T) {
+		link := filepath.Join(t.TempDir(), "home")
+		if err := os.Symlink(t.TempDir(), link); err != nil {
+			t.Fatal(err)
+		}
+		testDryRun(t, link)
+	})
+}
+
+func testDryRun(t *testing.T, home string) {
 	withTools(t, "git")
-	home := t.TempDir()
 	for name, content := range map[string]string{
 		".bashrc":    "# the distro's\n",
 		".gitconfig": "[core]\n\teditor = vi\n",
