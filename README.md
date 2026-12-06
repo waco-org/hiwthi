@@ -19,6 +19,9 @@ but doesn't need it.
   (secrets, with [age](https://age-encryption.org/) built in); planned:
   `capture`.
 
+**[User guide](docs/README.md)**: getting started, describing your home, secrets,
+commands.
+
 Design notes are kept in a separate, private repo for now.
 
 ## Licence
