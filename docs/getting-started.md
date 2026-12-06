@@ -65,13 +65,18 @@ Your copy of the repo is `~/.local/share/hiwthi/repo`. Edit `common.yml` there: 
 a section, fill it in (see [Describing your home](description.md)), then
 
 ```sh
-hiwthi diff      # what apply would change in your files; nothing is written
+hiwthi diff      # what apply would change; nothing is written
 hiwthi apply     # do it
 hiwthi check     # anything apply can't put right by itself
 ```
 
+`diff` covers everything `apply` writes: the files from `files/`, the lines in your
+startup files and Hiwthi's own files, shown as a unified diff, and the tools, Python
+versions and Flatpaks added or dropped since the last `apply`.
+
 `apply` prints one line per thing it changes and nothing when everything is already in
-place. Add `-verbose` to also see what it skipped and why. Open a new terminal to get the
+place. When a download or an installation takes more than a moment, it says what it is
+doing. Add `-verbose` to also see what it skipped and why. Open a new terminal to get the
 new shell settings.
 
 To keep a dotfile in your repo, copy it under `files/` at its path in your home
