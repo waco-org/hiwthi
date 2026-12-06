@@ -45,17 +45,14 @@ func (t Installer) ApplyTools(homeDir string, c *config.Config) ([]Change, error
 		return nil, err
 	}
 	if wrote {
-		changes = append(changes, Change{MiseConfig, "written"})
+		changes = append(changes, Change{Path: MiseConfig, What: "written"})
 	}
 
 	mise, err := t.Ensure(fetch.Mise)
 	if err != nil {
 		return changes, err
 	}
-	if mise.Installed {
-		changes = append(changes, Change{filepath.Join(fetch.BinDir, "mise"),
-			"installed mise " + fetch.Mise.Version})
-	}
+	changes = append(changes, ensured(fetch.Mise, mise))
 	if len(c.Tools) == 0 {
 		return changes, nil
 	}
@@ -64,6 +61,15 @@ func (t Installer) ApplyTools(homeDir string, c *config.Config) ([]Change, error
 		return changes, fmt.Errorf("mise install: %w", err)
 	}
 	return changes, nil
+}
+
+// ensured reports the copy of a tool Ensure settled on: a change if Hiwthi
+// has just downloaded it, otherwise a note naming it.
+func ensured(t fetch.Tool, r fetch.Result) Change {
+	if r.Installed {
+		return Change{Path: filepath.Join(fetch.BinDir, t.Name), What: "installed " + t.Name + " " + t.Version}
+	}
+	return note("", "using "+r.Path)
 }
 
 func miseTOML(tools map[string]string) string {

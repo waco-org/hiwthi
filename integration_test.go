@@ -122,9 +122,10 @@ tools:
 		t.Errorf("jq --version in a new shell: %q", got)
 	}
 
-	// A second apply changes nothing.
-	if out := it.apply(); out != "" {
-		t.Errorf("second apply reported changes:\n%s", out)
+	// A second apply changes nothing, and the tool's "already installed"
+	// is left out.
+	if out := it.apply(); out != "" || it.stderr != "" {
+		t.Errorf("second apply: stdout %q, stderr %q", out, it.stderr)
 	}
 }
 
@@ -161,9 +162,10 @@ python:
 		t.Errorf("ruff --version in a new shell: %q", got)
 	}
 
-	// A second apply changes nothing.
-	if out := it.apply(); out != "" {
-		t.Errorf("second apply reported changes:\n%s", out)
+	// A second apply changes nothing, and the tool's "already installed"
+	// is left out.
+	if out := it.apply(); out != "" || it.stderr != "" {
+		t.Errorf("second apply: stdout %q, stderr %q", out, it.stderr)
 	}
 }
 

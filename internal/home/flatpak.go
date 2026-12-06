@@ -26,7 +26,7 @@ func (t Installer) ApplyFlatpaks(homeDir string, c *config.Config) ([]Change, er
 	}
 	flatpak := t.Find("flatpak")
 	if flatpak == "" {
-		return nil, nil
+		return []Change{note("", "flatpaks skipped: flatpak isn't installed")}, nil
 	}
 	// Both installations, apps and runtimes.
 	out, err := t.Output(homeDir, flatpak, "list", "--columns=application")

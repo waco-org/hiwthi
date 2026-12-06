@@ -72,7 +72,7 @@ func TestToolsWritesConfigAndInstalls(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if len(changes) != 1 || changes[0] != (Change{MiseConfig, "written"}) {
+	if !slices.Equal(changes, []Change{{Path: MiseConfig, What: "written"}, note("", "using /usr/bin/mise")}) {
 		t.Errorf("changes = %v", changes)
 	}
 	got := read(t, home, MiseConfig)
@@ -94,7 +94,7 @@ func TestToolsWritesConfigAndInstalls(t *testing.T) {
 	// Again: the file is unchanged, mise install still runs (something may
 	// have gone missing).
 	changes, err = f.tools().ApplyTools(home, c)
-	if err != nil || len(changes) != 0 || len(f.ran) != 2 {
+	if err != nil || !slices.Equal(changes, []Change{note("", "using /usr/bin/mise")}) || len(f.ran) != 2 {
 		t.Errorf("second run: changes %v, err %v, ran %v", changes, err, f.ran)
 	}
 }

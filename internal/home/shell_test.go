@@ -32,9 +32,23 @@ func apply(t *testing.T, home string, c *config.Config) map[string]string {
 	if err != nil {
 		t.Fatalf("ApplyShell: %v", err)
 	}
+	return changeMap(changes)
+}
+
+// changeMap maps the changes' paths to what was done. Notes go under "note "
+// and their path, several joined with "; ".
+func changeMap(changes []Change) map[string]string {
 	m := map[string]string{}
 	for _, ch := range changes {
-		m[ch.Path] = ch.What
+		if !ch.Note {
+			m[ch.Path] = ch.What
+			continue
+		}
+		k := "note " + ch.Path
+		if m[k] != "" {
+			m[k] += "; "
+		}
+		m[k] += ch.What
 	}
 	return m
 }

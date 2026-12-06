@@ -31,9 +31,12 @@ func TestFlatpaksAbsentOrEmptyDoNothing(t *testing.T) {
 // Without flatpak on the system the section is skipped, not an error.
 func TestFlatpaksWithoutFlatpakAreSkipped(t *testing.T) {
 	f := &fakeTools{}
-	_, err := f.tools().ApplyFlatpaks(t.TempDir(), &config.Config{Flatpaks: []string{"org.freac.freac"}})
+	changes, err := f.tools().ApplyFlatpaks(t.TempDir(), &config.Config{Flatpaks: []string{"org.freac.freac"}})
 	if err != nil || len(f.ran) != 0 {
 		t.Errorf("err %v, ran %v: want nothing", err, f.ran)
+	}
+	if want := []Change{note("", "flatpaks skipped: flatpak isn't installed")}; !slices.Equal(changes, want) {
+		t.Errorf("changes %v, want %v", changes, want)
 	}
 }
 

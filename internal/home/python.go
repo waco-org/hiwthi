@@ -3,7 +3,6 @@ package home
 import (
 	"errors"
 	"fmt"
-	"path/filepath"
 
 	"github.com/waco-org/hiwthi/internal/config"
 	"github.com/waco-org/hiwthi/internal/fetch"
@@ -21,11 +20,7 @@ func (t Installer) ApplyPython(homeDir string, c *config.Config) ([]Change, erro
 	if err != nil {
 		return nil, err
 	}
-	var changes []Change
-	if uv.Installed {
-		changes = append(changes, Change{filepath.Join(fetch.BinDir, "uv"),
-			"installed uv " + fetch.Uv.Version})
-	}
+	changes := []Change{ensured(fetch.Uv, uv)}
 	// Each step goes on when another fails: a tool brings its own Python
 	// if it must.
 	var errs []error

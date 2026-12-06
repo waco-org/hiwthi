@@ -22,8 +22,12 @@ func TestPythonAbsentDoesNothing(t *testing.T) {
 // python: {} makes sure uv is there, with nothing to install.
 func TestPythonEmptyOnlyEnsuresUv(t *testing.T) {
 	f := &fakeTools{result: fetch.Result{Path: "/usr/bin/uv"}}
-	if _, err := f.tools().ApplyPython(t.TempDir(), &config.Config{Python: &config.Python{}}); err != nil {
+	changes, err := f.tools().ApplyPython(t.TempDir(), &config.Config{Python: &config.Python{}})
+	if err != nil {
 		t.Fatal(err)
+	}
+	if want := []Change{note("", "using /usr/bin/uv")}; !slices.Equal(changes, want) {
+		t.Errorf("changes %v, want %v", changes, want)
 	}
 	if !slices.Equal(f.ensured, []string{"uv"}) || len(f.ran) != 0 {
 		t.Errorf("ensured %v, ran %v", f.ensured, f.ran)
@@ -42,7 +46,7 @@ func TestPythonInstalls(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if len(changes) != 1 || changes[0] != (Change{filepath.Join(fetch.BinDir, "uv"), "installed uv " + fetch.Uv.Version}) {
+	if len(changes) != 1 || changes[0] != (Change{Path: filepath.Join(fetch.BinDir, "uv"), What: "installed uv " + fetch.Uv.Version}) {
 		t.Errorf("changes = %v", changes)
 	}
 	want := [][]string{

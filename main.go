@@ -22,16 +22,21 @@ import (
 const usage = `Usage: hiwthi <command> [options]
 
 Commands:
-  init [-repo DIR] [-branch NAME] [-no-apply] URL
+  init [-repo DIR] [-branch NAME] [-no-apply] [-verbose] URL
                       clone your Hiwthi repo (the branch for this kind of
                       machine), then apply it
-  update [-repo DIR]  pull your repo (fast-forward only), then apply it
-  apply [-repo DIR]   make the home match the description (so far: files/,
+  update [-repo DIR] [-verbose]
+                      pull your repo (fast-forward only), then apply it
+  apply [-repo DIR] [-verbose]
+                      make the home match the description (so far: files/,
                       shell, identity, tools, python, flatpaks)
   config [-repo DIR]  show the merged description (common.yml + local.yml)
   version             show Hiwthi's version
 
-DIR defaults to ~/.local/share/hiwthi/repo.
+DIR defaults to ~/.local/share/hiwthi/repo. Options may be written with one
+dash or two. apply reports what it changes; -verbose also says what it
+skipped and which mise and uv it used, and shows all their output, even
+when they had nothing to install.
 
 Planned: diff, check, capture.
 `
@@ -71,7 +76,7 @@ func run(args []string, stdout, stderr io.Writer) int {
 }
 
 func runConfig(args []string, stdout, stderr io.Writer) int {
-	repo, ok := parseRepo("config", args, stderr)
+	repo, ok := parseRepo("config", args, stderr, nil)
 	if !ok {
 		return 2
 	}
@@ -99,11 +104,15 @@ func runConfig(args []string, stdout, stderr io.Writer) int {
 // the home.
 const defaultRepo = ".local/share/hiwthi/repo"
 
-// parseRepo parses the options shared by the commands that read the repo.
-func parseRepo(cmd string, args []string, stderr io.Writer) (string, bool) {
+// parseRepo parses the options shared by the commands that read the repo,
+// and -verbose where verbose isn't nil.
+func parseRepo(cmd string, args []string, stderr io.Writer, verbose *bool) (string, bool) {
 	flags := flag.NewFlagSet(cmd, flag.ContinueOnError)
 	flags.SetOutput(stderr)
 	repo := flags.String("repo", "", "the directory holding common.yml and local.yml\n(default ~/"+defaultRepo+")")
+	if verbose != nil {
+		flags.BoolVar(verbose, "verbose", false, verboseHelp)
+	}
 	if err := flags.Parse(args); err != nil {
 		return "", false
 	}
@@ -123,15 +132,17 @@ func parseRepo(cmd string, args []string, stderr io.Writer) (string, bool) {
 }
 
 func runApply(args []string, stdout, stderr io.Writer) int {
-	repo, ok := parseRepo("apply", args, stderr)
+	var verbose bool
+	repo, ok := parseRepo("apply", args, stderr, &verbose)
 	if !ok {
 		return 2
 	}
-	return apply(repo, stdout, stderr)
+	return apply(repo, verbose, stdout, stderr)
 }
 
 func runUpdate(args []string, stdout, stderr io.Writer) int {
-	dir, ok := parseRepo("update", args, stderr)
+	var verbose bool
+	dir, ok := parseRepo("update", args, stderr, &verbose)
 	if !ok {
 		return 2
 	}
@@ -144,11 +155,14 @@ func runUpdate(args []string, stdout, stderr io.Writer) int {
 		fmt.Fprintln(stdout, "repo already up to date")
 	}
 	// Applied either way: the home may have drifted since the last apply.
-	return apply(dir, stdout, stderr)
+	return apply(dir, verbose, stdout, stderr)
 }
 
-// apply makes the home match the description in repo.
-func apply(repo string, stdout, stderr io.Writer) int {
+const verboseHelp = "also report what is skipped and which mise and uv are used,\nand show all their output"
+
+// apply makes the home match the description in repo. verbose shows notes,
+// and the tools' output even when it only says that nothing was needed.
+func apply(repo string, verbose bool, stdout, stderr io.Writer) int {
 	c, err := config.Load(repo)
 	if err != nil {
 		fmt.Fprintln(stderr, "hiwthi:", err)
@@ -171,7 +185,7 @@ func apply(repo string, stdout, stderr io.Writer) int {
 	installer := home.Installer{
 		Ensure: finder.Ensure,
 		Find:   finder.Find,
-		Run:    runner(stderr, path),
+		Run:    runner(stderr, path, verbose),
 		Output: outputRunner(stderr, path),
 	}
 	// Each part goes on when another fails: they touch different files.
@@ -187,7 +201,17 @@ func apply(repo string, stdout, stderr io.Writer) int {
 	} {
 		changes, err := part(h, c)
 		for _, ch := range changes {
-			fmt.Fprintf(stdout, "~/%s: %s\n", ch.Path, ch.What)
+			if ch.Note && !verbose {
+				continue
+			}
+			line := ch.What
+			if ch.Path != "" {
+				line = "~/" + ch.Path + ": " + line
+			}
+			if ch.Note {
+				line = "note: " + line
+			}
+			fmt.Fprintln(stdout, line)
 		}
 		if err != nil {
 			fmt.Fprintln(stderr, "hiwthi:", err)
@@ -198,14 +222,24 @@ func apply(repo string, stdout, stderr io.Writer) int {
 }
 
 // runner returns a home.Runner whose programs run with PATH set to path,
-// write to out and never wait for an answer.
-func runner(out io.Writer, path string) home.Runner {
+// write to out and never wait for an answer. Unless verbose, their output
+// is left out when all it says is that nothing needed doing.
+func runner(out io.Writer, path string, verbose bool) home.Runner {
 	return func(dir, exe string, args ...string) error {
 		cmd := exec.Command(exe, args...)
 		cmd.Dir = dir
-		cmd.Stdout, cmd.Stderr = out, out
 		cmd.Env = append(os.Environ(), "PATH="+path, "MISE_YES=1")
-		return cmd.Run()
+		if verbose {
+			cmd.Stdout, cmd.Stderr = out, out
+			return cmd.Run()
+		}
+		q := &quietWriter{out: out}
+		cmd.Stdout, cmd.Stderr = q, q
+		err := cmd.Run()
+		if ferr := q.finish(err == nil); err == nil {
+			err = ferr
+		}
+		return err
 	}
 }
 
@@ -228,6 +262,7 @@ func runInit(args []string, stdout, stderr io.Writer) int {
 	dir := flags.String("repo", "", "where to clone (default ~/"+defaultRepo+")")
 	branch := flags.String("branch", "", "the branch to check out (default: the remote's)")
 	noApply := flags.Bool("no-apply", false, "clone only, don't apply")
+	verbose := flags.Bool("verbose", false, verboseHelp)
 	// Options may also come after the URL: parse again after it.
 	var urls []string
 	for {
@@ -266,5 +301,5 @@ func runInit(args []string, stdout, stderr io.Writer) int {
 	if *noApply {
 		return 0
 	}
-	return apply(*dir, stdout, stderr)
+	return apply(*dir, *verbose, stdout, stderr)
 }
