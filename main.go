@@ -34,6 +34,8 @@ Commands:
                       system pieces or key, Hiwthi's line missing from
                       startup files in files/, files apply leaves alone,
                       local mise and uv copies no longer used
+  diff [-repo DIR]    show, as a unified diff, what apply would change in the
+                      files it writes; nothing is written
   config [-repo DIR]  show the merged description (common.yml + local.yml)
   version             show Hiwthi's version
 
@@ -42,7 +44,7 @@ dash or two. apply reports what it changes; -verbose also says what it
 skipped and which mise and uv it used, and shows all their output, even
 when they had nothing to install.
 
-Planned: diff, capture.
+Planned: capture.
 `
 
 // version is set at build time with -ldflags "-X main.version=...".
@@ -65,6 +67,8 @@ func run(args []string, stdout, stderr io.Writer) int {
 		return runUpdate(args[1:], stdout, stderr)
 	case "apply":
 		return runApply(args[1:], stdout, stderr)
+	case "diff":
+		return runDiff(args[1:], stdout, stderr)
 	case "check":
 		return runCheck(args[1:], stdout, stderr)
 	case "config":
@@ -208,11 +212,7 @@ func apply(repo string, verbose bool, stdout, stderr io.Writer) int {
 		fmt.Fprintln(stderr, "hiwthi:", err)
 		return 1
 	}
-	// files/ first: the other parts then find the startup files it brings.
 	backup := filepath.Join(home.BackupDir, time.Now().Format("20060102-150405"))
-	applyFiles := func(h string, c *config.Config) ([]home.Change, error) {
-		return home.ApplyFiles(h, repo, backup, c)
-	}
 	// mise and uv are looked for, and run, with the PATH the description
 	// gives new shells.
 	path := home.ShellPath(h, c.Shell, os.Getenv("PATH"))
@@ -226,14 +226,9 @@ func apply(repo string, verbose bool, stdout, stderr io.Writer) int {
 	// Each part goes on when another fails: they touch different files.
 	// Installations last: they take the longest and need the network.
 	status := 0
-	for _, part := range []func(string, *config.Config) ([]home.Change, error){
-		applyFiles,
-		home.ApplyShell,
-		home.ApplyIdentity,
-		installer.ApplyTools,
-		installer.ApplyPython,
-		installer.ApplyFlatpaks,
-	} {
+	parts := append(home.FileParts(nil, repo, backup),
+		installer.ApplyTools, installer.ApplyPython, installer.ApplyFlatpaks)
+	for _, part := range parts {
 		changes, err := part(h, c)
 		for _, ch := range changes {
 			if ch.Note && !verbose {

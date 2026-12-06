@@ -51,7 +51,7 @@ type entry struct {
 // startup file Hiwthi hooks into gets its line as it is copied, so the copy
 // and the hook agree. A file that differs is saved under backup before it is
 // replaced; backup is relative to the home.
-func ApplyFiles(homeDir, repoDir, backup string, c *config.Config) ([]Change, error) {
+func ApplyFiles(w *Writer, homeDir, repoDir, backup string, c *config.Config) ([]Change, error) {
 	identities, err := loadKey(homeDir)
 	if err != nil {
 		return nil, err
@@ -63,7 +63,7 @@ func ApplyFiles(homeDir, repoDir, backup string, c *config.Config) ([]Change, er
 	for _, e := range entries {
 		present[e.rel] = true
 	}
-	home := inHome(homeDir)
+	home := w.inHome(homeDir)
 	exists := func(rel string) bool { return present[rel] || home(rel) }
 	hooks := map[string][]hookSpec{}
 	for _, h := range append(shellHooks(c, exists), identityHooks(c, exists)...) {
@@ -90,7 +90,7 @@ func ApplyFiles(homeDir, repoDir, backup string, c *config.Config) ([]Change, er
 			}
 			e.content = []byte(text)
 		}
-		ch, err := install(homeDir, backup, e)
+		ch, err := install(w, homeDir, backup, e)
 		changes = append(changes, ch...)
 		if err != nil {
 			errs = append(errs, err)
@@ -209,7 +209,7 @@ func decrypt(path string, identities []age.Identity) ([]byte, error) {
 }
 
 // install puts one entry in the home, if it differs from what is there.
-func install(homeDir, backup string, e entry) ([]Change, error) {
+func install(w *Writer, homeDir, backup string, e entry) ([]Change, error) {
 	path := filepath.Join(homeDir, e.rel)
 	fail := func(err error) ([]Change, error) { return nil, fmt.Errorf("~/%s: %w", e.rel, err) }
 
@@ -239,6 +239,18 @@ func install(homeDir, backup string, e entry) ([]Change, error) {
 			return fail(errors.New("a directory is in the way"))
 		}
 	}
+	if w.dry() {
+		old := ""
+		if !missing {
+			old = asText(path)
+		}
+		w.record(e.rel, path, old, e.text(), missing)
+		what := "created"
+		if !missing {
+			what = "replaced"
+		}
+		return []Change{{Path: e.rel, What: what}}, nil
+	}
 	if err := mkdirs(homeDir, filepath.Dir(e.rel)); err != nil {
 		return fail(err)
 	}
@@ -265,6 +277,23 @@ func install(homeDir, backup string, e entry) ([]Change, error) {
 		return fail(err)
 	}
 	return []Change{{Path: e.rel, What: what}}, nil
+}
+
+// text is e as diff shows it.
+func (e entry) text() string {
+	if e.link != "" {
+		return "symbolic link to " + e.link + "\n"
+	}
+	return string(e.content)
+}
+
+// asText is the file or link at path as diff shows it.
+func asText(path string) string {
+	if target, err := os.Readlink(path); err == nil {
+		return "symbolic link to " + target + "\n"
+	}
+	data, _ := os.ReadFile(path)
+	return string(data)
 }
 
 // same tells whether the file at path already is e.

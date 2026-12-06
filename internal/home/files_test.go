@@ -83,7 +83,7 @@ func newKey(t *testing.T) *age.X25519Identity {
 
 func applyFiles(t *testing.T, home, repo string, c *config.Config) map[string]string {
 	t.Helper()
-	changes, err := ApplyFiles(home, repo, backup, c)
+	changes, err := ApplyFiles(nil, home, repo, backup, c)
 	if err != nil {
 		t.Fatalf("ApplyFiles: %v", err)
 	}
@@ -178,7 +178,7 @@ func TestWrongKeyIsAnError(t *testing.T) {
 	giveKey(t, home, newKey(t))
 	repo := repoWith(t, map[string]string{".vimrc": "x\n"})
 	encrypt(t, repo, ".pypirc", "secret", newKey(t).Recipient())
-	changes, err := ApplyFiles(home, repo, backup, &config.Config{})
+	changes, err := ApplyFiles(nil, home, repo, backup, &config.Config{})
 	if err == nil || !strings.Contains(err.Error(), ".pypirc.age") {
 		t.Errorf("err = %v, want one about .pypirc.age", err)
 	}
@@ -193,7 +193,7 @@ func TestPlainAndEncryptedClash(t *testing.T) {
 	giveKey(t, home, id)
 	repo := repoWith(t, map[string]string{".pypirc": "plain"})
 	encrypt(t, repo, ".pypirc", "secret", id.Recipient())
-	if _, err := ApplyFiles(home, repo, backup, &config.Config{}); err == nil {
+	if _, err := ApplyFiles(nil, home, repo, backup, &config.Config{}); err == nil {
 		t.Error("expected an error")
 	}
 }
@@ -204,7 +204,7 @@ func TestRefusesOwnedFiles(t *testing.T) {
 		".config/hiwthi/local.zsh": "setopt COMPLETE_IN_WORD\n",
 	})
 	home := t.TempDir()
-	changes, err := ApplyFiles(home, repo, backup, &config.Config{})
+	changes, err := ApplyFiles(nil, home, repo, backup, &config.Config{})
 	if err == nil || !strings.Contains(err.Error(), "env.sh") {
 		t.Errorf("err = %v, want one about env.sh", err)
 	}
@@ -279,7 +279,7 @@ func TestDirectoryInTheWay(t *testing.T) {
 	if err := os.MkdirAll(filepath.Join(home, ".vimrc"), 0o755); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := ApplyFiles(home, repoWith(t, map[string]string{".vimrc": "x"}), backup,
+	if _, err := ApplyFiles(nil, home, repoWith(t, map[string]string{".vimrc": "x"}), backup,
 		&config.Config{}); err == nil {
 		t.Error("expected an error")
 	}

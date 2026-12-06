@@ -60,7 +60,7 @@ func Check(homeDir, repoDir string, c *config.Config, find func(string) string) 
 	for _, rel := range locked {
 		present[rel] = true
 	}
-	home := inHome(homeDir)
+	home := (*Writer)(nil).inHome(homeDir)
 	exists := func(rel string) bool { return present[rel] || home(rel) }
 	for _, h := range append(shellHooks(c, exists), identityHooks(c, exists)...) {
 		if e, ok := plain[h.rel]; ok {
