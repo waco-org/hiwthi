@@ -88,38 +88,49 @@ func matches(line, target string) bool {
 // so a startup file kept by another dotfile manager is changed where it
 // lives. extra is written after the line when the file is created.
 func Ensure(path string, l Line, extra ...string) (Result, error) {
+	p, err := Prepare(path, l, os.ReadFile, extra...)
+	if err != nil || p.Result == Unchanged {
+		return Unchanged, err
+	}
+	if err := writeFile(p.Path, p.Text, p.Perm); err != nil {
+		return Unchanged, err
+	}
+	return p.Result, nil
+}
+
+// Prepared is what Ensure would write.
+type Prepared struct {
+	Path   string // the file to write: path with symbolic links followed
+	Text   string // its new content
+	Perm   fs.FileMode
+	Result Result
+}
+
+// Prepare does Ensure's work without writing: read reads the file, so that
+// a caller can show content it has planned and not written.
+func Prepare(path string, l Line, read func(string) ([]byte, error), extra ...string) (Prepared, error) {
 	real, err := filepath.EvalSymlinks(path)
 	switch {
 	case errors.Is(err, fs.ErrNotExist):
 		real = path
 	case err != nil:
-		return Unchanged, err
+		return Prepared{}, err
 	}
 
-	perm := fs.FileMode(0o644)
-	data, err := os.ReadFile(real)
+	p := Prepared{Path: real, Perm: 0o644}
+	data, err := read(real)
 	missing := errors.Is(err, fs.ErrNotExist)
 	if err != nil && !missing {
-		return Unchanged, err
+		return Prepared{}, err
 	}
-	if !missing {
-		info, err := os.Stat(real)
-		if err != nil {
-			return Unchanged, err
-		}
-		perm = info.Mode().Perm()
+	if info, err := os.Stat(real); err == nil {
+		p.Perm = info.Mode().Perm()
 	}
-	text, result, err := EnsureText(string(data), missing, l, extra...)
+	p.Text, p.Result, err = EnsureText(string(data), missing, l, extra...)
 	if err != nil {
-		return Unchanged, fmt.Errorf("%s: %w", path, err)
+		return Prepared{}, fmt.Errorf("%s: %w", path, err)
 	}
-	if result == Unchanged {
-		return Unchanged, nil
-	}
-	if err := writeFile(real, text, perm); err != nil {
-		return Unchanged, err
-	}
-	return result, nil
+	return p, nil
 }
 
 // EnsureText is Ensure on a file's content: it returns text with l.Text

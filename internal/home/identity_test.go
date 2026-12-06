@@ -31,7 +31,7 @@ func identity(name, email string) *config.Config {
 
 func applyIdentity(t *testing.T, home string, c *config.Config) map[string]string {
 	t.Helper()
-	changes, err := ApplyIdentity(home, c)
+	changes, err := ApplyIdentity(nil, home, c)
 	if err != nil {
 		t.Fatalf("ApplyIdentity: %v", err)
 	}
@@ -105,7 +105,7 @@ func TestIdentityUsesXdgFileIfOnlyOne(t *testing.T) {
 
 func TestIdentityRejectsNewlines(t *testing.T) {
 	withTools(t, "git")
-	if _, err := ApplyIdentity(t.TempDir(), identity("Ann\nB", "")); err == nil {
+	if _, err := ApplyIdentity(nil, t.TempDir(), identity("Ann\nB", "")); err == nil {
 		t.Error("expected an error")
 	}
 }

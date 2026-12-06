@@ -8,7 +8,6 @@ import (
 
 	"github.com/waco-org/hiwthi/internal/config"
 	"github.com/waco-org/hiwthi/internal/fetch"
-	"github.com/waco-org/hiwthi/internal/startup"
 )
 
 // MiseConfig is Hiwthi's file among mise's global configuration, relative
@@ -31,23 +30,15 @@ type Installer struct {
 	Output func(dir, exe string, args ...string) (string, error)
 }
 
-// ApplyTools writes MiseConfig from the tools section, then has mise install
-// what is missing. mise comes from PATH, or is downloaded. Without a tools
-// section it does nothing; with an empty one it only makes sure mise is
-// there.
+// ApplyTools has mise install what the tools section lists and is missing,
+// once WriteMiseConfig has written it. mise comes from PATH, or is
+// downloaded. Without a tools section it does nothing; with an empty one it
+// only makes sure mise is there.
 func (t Installer) ApplyTools(homeDir string, c *config.Config) ([]Change, error) {
 	if c.Tools == nil {
 		return nil, nil
 	}
 	var changes []Change
-	wrote, err := startup.WriteFile(filepath.Join(homeDir, MiseConfig), miseTOML(c.Tools), 0o644)
-	if err != nil {
-		return nil, err
-	}
-	if wrote {
-		changes = append(changes, Change{Path: MiseConfig, What: "written"})
-	}
-
 	mise, err := t.Ensure(fetch.Mise)
 	if err != nil {
 		return changes, err
@@ -70,6 +61,19 @@ func ensured(t fetch.Tool, r fetch.Result) Change {
 		return Change{Path: filepath.Join(fetch.BinDir, t.Name), What: "installed " + t.Name + " " + t.Version}
 	}
 	return note("", "using "+r.Path)
+}
+
+// WriteMiseConfig writes MiseConfig from the tools section, if there is
+// one.
+func WriteMiseConfig(w *Writer, homeDir string, c *config.Config) ([]Change, error) {
+	if c.Tools == nil {
+		return nil, nil
+	}
+	wrote, err := w.writeFile(MiseConfig, filepath.Join(homeDir, MiseConfig), miseTOML(c.Tools), 0o644)
+	if err != nil || !wrote {
+		return nil, err
+	}
+	return []Change{{Path: MiseConfig, What: "written"}}, nil
 }
 
 func miseTOML(tools map[string]string) string {

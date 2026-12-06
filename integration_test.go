@@ -68,6 +68,17 @@ func (it *itest) env() []string {
 	return env
 }
 
+// wantNoDiff fails unless hiwthi diff finds no differences.
+func (it *itest) wantNoDiff() {
+	it.t.Helper()
+	cmd := exec.Command(it.bin, "diff", "-repo", it.repo)
+	cmd.Env = it.env()
+	out, err := cmd.CombinedOutput()
+	if err != nil || string(out) != "no differences\n" {
+		it.t.Errorf("hiwthi diff: %v\n%s", err, out)
+	}
+}
+
 // apply runs hiwthi apply and returns its standard output.
 func (it *itest) apply() string {
 	it.t.Helper()
@@ -123,10 +134,11 @@ tools:
 	}
 
 	// A second apply changes nothing, and the tool's "already installed"
-	// is left out.
+	// is left out; diff agrees.
 	if out := it.apply(); out != "" || it.stderr != "" {
 		t.Errorf("second apply: stdout %q, stderr %q", out, it.stderr)
 	}
+	it.wantNoDiff()
 }
 
 func TestIntegrationPython(t *testing.T) {
@@ -163,10 +175,11 @@ python:
 	}
 
 	// A second apply changes nothing, and the tool's "already installed"
-	// is left out.
+	// is left out; diff agrees.
 	if out := it.apply(); out != "" || it.stderr != "" {
 		t.Errorf("second apply: stdout %q, stderr %q", out, it.stderr)
 	}
+	it.wantNoDiff()
 }
 
 // Off unless HIWTHI_TEST_FLATPAK=1: it needs flatpak, which containers and

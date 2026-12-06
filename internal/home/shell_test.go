@@ -28,7 +28,7 @@ func read(t *testing.T, home, name string) string {
 
 func apply(t *testing.T, home string, c *config.Config) map[string]string {
 	t.Helper()
-	changes, err := ApplyShell(home, c)
+	changes, err := ApplyShell(nil, home, c)
 	if err != nil {
 		t.Fatalf("ApplyShell: %v", err)
 	}
@@ -119,7 +119,7 @@ func TestBareHomeGetsBashProfileReadingBashrc(t *testing.T) {
 func TestOneBadFileDoesntStopTheOthers(t *testing.T) {
 	home := t.TempDir()
 	write(t, home, ".zshrc", ". ~/.config/hiwthi/interactive.sh\n. ~/.config/hiwthi/interactive.sh\n")
-	_, err := ApplyShell(home, bashAndZsh)
+	_, err := ApplyShell(nil, home, bashAndZsh)
 	if err == nil || !strings.Contains(err.Error(), ".zshrc") {
 		t.Fatalf("err = %v, want one about .zshrc", err)
 	}

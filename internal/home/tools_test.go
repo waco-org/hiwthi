@@ -68,11 +68,18 @@ func TestToolsWritesConfigAndInstalls(t *testing.T) {
 	c := &config.Config{Tools: map[string]string{
 		"gh": "latest", "rust": "stable", "aqua:astral-sh/ruff": "0.9", `odd"name`: `a\b`,
 	}}
-	changes, err := f.tools().ApplyTools(home, c)
+	changes, err := WriteMiseConfig(nil, home, c)
+	if err != nil || !slices.Equal(changes, []Change{{Path: MiseConfig, What: "written"}}) {
+		t.Fatalf("WriteMiseConfig: changes %v, err %v", changes, err)
+	}
+	if changes, _ := WriteMiseConfig(nil, home, c); len(changes) != 0 {
+		t.Errorf("WriteMiseConfig again: changes %v", changes)
+	}
+	changes, err = f.tools().ApplyTools(home, c)
 	if err != nil {
 		t.Fatal(err)
 	}
-	if !slices.Equal(changes, []Change{{Path: MiseConfig, What: "written"}, note("", "using /usr/bin/mise")}) {
+	if !slices.Equal(changes, []Change{note("", "using /usr/bin/mise")}) {
 		t.Errorf("changes = %v", changes)
 	}
 	got := read(t, home, MiseConfig)
@@ -91,8 +98,7 @@ func TestToolsWritesConfigAndInstalls(t *testing.T) {
 		t.Errorf("ran %v, want mise install in the home", f.ran)
 	}
 
-	// Again: the file is unchanged, mise install still runs (something may
-	// have gone missing).
+	// Again: mise install still runs (something may have gone missing).
 	changes, err = f.tools().ApplyTools(home, c)
 	if err != nil || !slices.Equal(changes, []Change{note("", "using /usr/bin/mise")}) || len(f.ran) != 2 {
 		t.Errorf("second run: changes %v, err %v, ran %v", changes, err, f.ran)

@@ -22,7 +22,7 @@ const bashrcFromProfile = "[ -r ~/.bashrc ] && . ~/.bashrc"
 // ApplyShell writes env.sh and interactive.sh and hooks them into the startup
 // files of the shells the description names. Without a shell section it
 // does nothing.
-func ApplyShell(homeDir string, c *config.Config) ([]Change, error) {
+func ApplyShell(w *Writer, homeDir string, c *config.Config) ([]Change, error) {
 	if c.Shell == nil {
 		return nil, nil
 	}
@@ -41,14 +41,14 @@ func ApplyShell(homeDir string, c *config.Config) ([]Change, error) {
 		{shell.EnvFile, env},
 		{shell.InteractiveFile, interactive},
 	} {
-		ch, err := writeOwned(homeDir, f.name, f.content)
+		ch, err := writeOwned(w, homeDir, f.name, f.content)
 		changes = append(changes, ch...)
 		if err != nil {
 			return changes, err
 		}
 	}
-	for _, h := range shellHooks(c, inHome(homeDir)) {
-		ch, err := hook(homeDir, h)
+	for _, h := range shellHooks(c, w.inHome(homeDir)) {
+		ch, err := hook(w, homeDir, h)
 		changes = append(changes, ch...)
 		if err != nil {
 			errs = append(errs, err)
