@@ -7,19 +7,19 @@ package fetch
 // Mise is mise's static (musl) executable for Linux, the plain one for macOS.
 var Mise = Tool{
 	Name:    "mise",
-	Version: "2026.12.3",
+	Version: "2026.12.4",
 	Assets: map[string]Asset{
 		"linux/amd64": {
-			URL:    "https://github.com/jdx/mise/releases/download/v2026.12.3/mise-v2026.12.3-linux-x64-musl",
-			SHA256: "d5fb8e67b90dcb2554a949e211fd1d875e191d33f8cd3b772e07c18dbd01b9b1",
+			URL:    "https://github.com/jdx/mise/releases/download/v2026.12.4/mise-v2026.12.4-linux-x64-musl",
+			SHA256: "52016c621e637018a57a2c04c8a750f889710fee81071f8ba196c2923bd5dad3",
 		},
 		"linux/arm64": {
-			URL:    "https://github.com/jdx/mise/releases/download/v2026.12.3/mise-v2026.12.3-linux-arm64-musl",
-			SHA256: "590b46a1cf5df193861be875e047cdc280a9381ee10a2cee5daf67b7c94bebb8",
+			URL:    "https://github.com/jdx/mise/releases/download/v2026.12.4/mise-v2026.12.4-linux-arm64-musl",
+			SHA256: "e68f4fab0148fc8b9ac8dd8be91bd1a448b09baf8ce18b26817cd6d317376e4e",
 		},
 		"darwin/arm64": {
-			URL:    "https://github.com/jdx/mise/releases/download/v2026.12.3/mise-v2026.12.3-macos-arm64",
-			SHA256: "ab31c418030fe7d384d7bdf78917e6acd63f130eb9129879dea2cbb394481dc2",
+			URL:    "https://github.com/jdx/mise/releases/download/v2026.12.4/mise-v2026.12.4-macos-arm64",
+			SHA256: "a59205557d94a9d43f334e5a336a69462df0e965ded1ee3bc9330f42fd92d54d",
 		},
 	},
 }
